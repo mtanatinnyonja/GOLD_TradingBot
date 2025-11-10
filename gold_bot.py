@@ -331,11 +331,7 @@ class GoldTradingBot:
             should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators)
 
             if not should_trade_ml:
-                # Afficher détails diagnostiques pour comprendre pourquoi pas de signal
-                try:
-                    logger.info(f"   Pas de signal ML (direction: {direction_ml} | confiance: {confidence_ml:.2%})")
-                except:
-                    logger.info("   Pas de signal ML")
+                # Pas de signal - silence complet en arrière-plan
                 return None
 
             # === AMÉLIORATION: IA Avancée ===
@@ -580,6 +576,8 @@ class GoldTradingBot:
 
         time_since_last_download = now - self.last_download_time
         return time_since_last_download >= timedelta(hours=self.download_interval_hours)
+
+    def should_retrain(self):
         """Vérifier si on doit réentraîner le modèle"""
         if not self.auto_retrain_enabled:
             return False
@@ -765,14 +763,13 @@ class GoldTradingBot:
                 # Analyse trading toutes les 5 min
                 if last_analysis_time is None or (now - last_analysis_time).seconds >= 300:
                     last_analysis_time = now
-                    logger.info("🔍 Analyse GOLD...")
 
                     signal = self.analyze_market()
 
                     if signal and len(self.open_positions) < 3:
+                        logger.info("🔍 Analyse GOLD...")
                         self.open_position(signal)
-                    else:
-                        logger.info("   Pas de signal")
+                    # Pas de log quand pas de signal - silence en arrière-plan
 
                 # Monitoring positions
                 if last_monitoring_time is None or (now - last_monitoring_time).seconds >= 30:
