@@ -1,4 +1,5 @@
 @echo off
+setlocal EnableDelayedExpansion
 chcp 65001 >nul
 title GOLD Trading Bot
 
@@ -19,13 +20,15 @@ python -c "import MetaTrader5" 2>nul && echo ✅ MetaTrader 5 OK || echo ⚠️ 
 
 if exist "models\model_advanced_latest.pkl" (
     echo ✅ Modèle Avancé présent
-    set model_status=OK
-) else if exist "models\model_latest.pkl" (
-    echo ✅ Modèle Standard présent
-    set model_status=OK
+    set "model_status=OK"
 ) else (
-    echo ❌ Aucun modèle (entraînement requis)
-    set model_status=NO
+    if exist "models\model_latest.pkl" (
+        echo ✅ Modèle Standard présent
+        set "model_status=OK"
+    ) else (
+        echo ❌ Aucun modèle (entraînement requis)
+        set "model_status=NO"
+    )
 )
 
 echo.
@@ -40,7 +43,7 @@ echo   4. 📄 Consulter les logs
 echo   5. ❌ Quitter
 echo.
 
-if "%model_status%"=="OK" (
+if "!model_status!"=="OK" (
     echo   💡 Recommandé: Option 1
 ) else (
     echo   💡 Obligatoire: Option 2 d'abord
@@ -67,7 +70,7 @@ echo   🚀 DÉMARRAGE DU BOT
 echo ======================================================================
 echo.
 
-if "%model_status%"=="NO" (
+if "!model_status!"=="NO" (
     echo ❌ Aucun modèle trouvé
     echo Entraînez d'abord le modèle (option 2)
     pause
@@ -124,7 +127,7 @@ if errorlevel 1 (
     echo ❌ Échec entraînement
 ) else (
     echo ✅ Entraînement réussi
-    set model_status=OK
+    set "model_status=OK"
 )
 pause
 goto menu

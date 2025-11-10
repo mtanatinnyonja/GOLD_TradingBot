@@ -33,14 +33,21 @@ Système de trading **autonome et rentable** pour l'OR (XAUUSD) utilisant :
 ### 1️⃣ **Démarrage Ultra-Simple (UN SEUL CLIC)**
 ```bash
 # Double-cliquez sur ce fichier unique :
-GOLD_BOT.bat
+START.bat
 ```
 
 **C'est tout !** Le système :
 - ✅ **Détecte automatiquement** ton entraînement existant
+- ✅ **Affiche** "Modèle Avancé présent" (si tu as déjà entraîné)
 - ✅ **Recommande l'action** appropriée (démarrer ou entraîner)
 - ✅ **Menu 5 options** : Trading, Entraînement, Stats, Logs, Quitter
 - ✅ **Interface robuste** sans bugs de caractères
+
+### 🧹 **Maintenance (Optionnel)**
+```bash
+# Pour nettoyer les anciens fichiers :
+maintenance.bat
+```
 
 ### Installation automatique
 ```batch
