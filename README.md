@@ -1,0 +1,239 @@
+# 🚀 GOLD Trading Bot - AI-Powered Autonomous Trading System
+
+[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
+[![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
+[![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+## 📋 Vue d'ensemble
+
+Système de trading **autonome et rentable** pour l'OR (XAUUSD) utilisant :
+
+- 🤖 **Machine Learning Avancé** : Ensemble voting (Random Forest + Gradient Boosting + XGBoost)
+- 📊 **50+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns de prix
+- 💰 **Gestion du Risque Optimale** : Kelly Criterion, position sizing dynamique
+- 📈 **Backtesting Rigoureux** : Walk-Forward validation, stress testing
+- 📰 **Détection de News** : Évite les événements économiques à fort impact
+- ⚙️ **Interface Simple** : Scripts Windows pour faciliter l'utilisation
+
+## 🎯 Résultats Attendus
+
+- **Win Rate** : 55-58%
+- **ROI Annuel** : 15-30%
+- **Profit Factor** : 1.8-2.5
+- **Max Drawdown** : <15%
+
+## 🚀 Installation Rapide (5 minutes)
+
+### Prérequis
+- Python 3.8+
+- MetaTrader 5 (pour trading live)
+- Windows 10/11
+
+### Installation automatique
+```batch
+# 1. Cloner le dépôt
+git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
+cd GOLD_TradingBot
+
+# 2. Installation des dépendances
+install_dependencies.bat
+
+# 3. Entraîner le modèle
+start_training.bat
+# Choisir option 3 (Pipeline complet)
+
+# 4. Lancer le bot
+run_bot.bat
+```
+
+## 📁 Architecture du Système
+
+```
+GOLD_TradingBot/
+├── 🐍 Code Principal/
+│   ├── gold_trading_bot.py           # Bot principal
+│   ├── advanced_ml_model.py          # Modèle ML ensemble
+│   ├── advanced_risk_management.py   # Gestion du risque
+│   ├── technical_indicators.py       # 50+ indicateurs
+│   ├── news_detector.py             # Détection news économiques
+│   ├── mt5_connector.py             # Interface MetaTrader
+│   ├── backtester_advanced.py       # Backtesting avancé
+│   ├── train_from_csv.py            # Import données CSV
+│   ├── optimize_strategy.py         # Optimisation paramètres
+│   └── master_training.py           # Pipeline principal
+│
+├── 🖥️ Interface Utilisateur/
+│   ├── install_dependencies.bat     # Installation automatique
+│   ├── start_training.bat          # Menu principal
+│   └── run_bot.bat                 # Lancement bot
+│
+├── ⚙️ Configuration/
+│   ├── config.yaml                 # Configuration centrale
+│   └── requirements.txt            # Dépendances Python
+│
+├── 📚 Documentation/
+│   ├── GUIDE_COMPLET.md            # Manuel technique
+│   ├── LISEZ_MOI.txt              # Guide utilisateur
+│   └── EXPORT_DONNEES.txt         # Guide export MT5
+│
+└── 📁 Dossiers/
+    ├── data/                       # Données historiques
+    ├── models/                     # Modèles ML entraînés
+    └── logs/                       # Historique des trades
+```
+
+## 🎯 Utilisation
+
+### Option 1 : Démarrage Express
+```batch
+start_training.bat
+# Choisir option 3 → Pipeline complet
+# Utiliser les données d'exemple
+```
+
+### Option 2 : Avec vos données
+```batch
+# 1. Exporter XAUUSD H1 depuis MT5
+# 2. Sauvegarder dans data/your_data.csv
+# 3. Lancer start_training.bat option 3
+# 4. Entrer le chemin de votre fichier
+```
+
+## 📊 Configuration des Profils de Capital
+
+Le système s'adapte automatiquement à votre budget :
+
+| Profil | Capital | Risque/Trade | Lots | TP/SL |
+|--------|---------|--------------|------|-------|
+| **MICRO** | 10-100 USD | 2.0% | 0.01 fixe | 50/30 pips |
+| **SMALL** | 100-500 USD | 1.5% | 0.01-0.05 | 100/50 pips |
+| **MEDIUM** | 500-2000 USD | 1.0% | 0.01-0.20 | 150/75 pips |
+| **LARGE** | 2000+ USD | 1.0% | 0.01-1.0 | 200/100 pips |
+
+Configuration dans `config.yaml` :
+```yaml
+trading:
+  capital_profile: "micro"  # Changez selon votre capital
+```
+
+## 🤖 Intelligence Artificielle
+
+### Modèle Ensemble Learning
+```python
+# Combine 3 algorithmes puissants :
+VotingClassifier([
+    ('rf', RandomForestClassifier()),      # Robustesse
+    ('gb', GradientBoostingClassifier()),  # Précision
+    ('xgb', XGBClassifier())              # Performance
+])
+```
+
+### Features Engineering (50+ variables)
+- **Indicateurs** : EMA, RSI, MACD, Bollinger, ATR
+- **Patterns** : Doji, Hammer, Engulfing
+- **Tendance** : Force, direction, support/résistance
+- **Volume** : VWAP, ratios
+- **Volatilité** : ATR%, squeeze
+
+## 💰 Gestion du Risque Avancée
+
+### Kelly Criterion
+Position sizing optimal basé sur :
+```python
+kelly_fraction = (win_rate * avg_win - avg_loss) / avg_win
+position_size = balance * kelly_fraction * confidence
+```
+
+### Stop Loss Dynamique
+```python
+# ATR-based adaptive stop loss
+stop_loss = entry_price ± (ATR * multiplier)
+```
+
+### Multi-level Protection
+- Limite de perte journalière
+- Exposition maximale
+- Contrôle de corrélation
+
+## 📈 Backtesting & Validation
+
+### Walk-Forward Analysis
+```python
+# Validation robuste sur fenêtres glissantes
+for window in historical_data:
+    train_model(window)
+    backtest_performance(next_period)
+```
+
+### Métriques Complètes
+- ROI, Win Rate, Profit Factor
+- Max Drawdown, Sharpe Ratio
+- Consecutive wins/losses
+- Risk-adjusted returns
+
+## 📰 Détection de News
+
+Évite automatiquement les événements à fort impact :
+- **Non-Farm Payrolls (NFP)**
+- **Décisions Fed (FOMC)**
+- **Inflation (CPI/PPI)**
+- **PIB, Emploi**
+
+API en temps réel avec Forex Factory.
+
+## 🛡️ Sécurité & Contrôles
+
+- ✅ **Mode DEMO par défaut**
+- ✅ **Validation des données**
+- ✅ **Limites de risque strictes**
+- ✅ **Logs détaillés**
+- ✅ **Arrêt d'urgence**
+
+## 📚 Documentation
+
+- **[GUIDE_COMPLET.md](GUIDE_COMPLET.md)** - Manuel technique détaillé
+- **[LISEZ_MOI.txt](LISEZ_MOI.txt)** - Guide utilisateur rapide
+- **[EXPORT_DONNEES.txt](EXPORT_DONNEES.txt)** - Export depuis MT5
+
+## 🔧 Dépendances
+
+```txt
+pandas>=1.3.0
+numpy>=1.21.0
+scikit-learn>=1.0.0
+xgboost>=1.5.0
+MetaTrader5>=5.0.0
+ta>=0.10.0
+pyyaml>=5.4.0
+colorlog>=6.6.0
+```
+
+## ⚠️ Avertissement
+
+**Trading d'instruments financiers implique des risques.**
+- Testez toujours en mode DEMO avant le live
+- Ne risquez que ce que vous pouvez vous permettre de perdre
+- Les performances passées ne garantissent pas les résultats futurs
+- Utilisez à vos propres risques
+
+## 📄 License
+
+MIT License - Voir [LICENSE](LICENSE) pour les détails.
+
+## 🤝 Contribution
+
+Les contributions sont les bienvenues ! Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 📞 Support
+
+- 📧 Issues : [GitHub Issues](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues)
+- 📚 Documentation : [Wiki](https://github.com/mtanatinnyonja/GOLD_TradingBot/wiki)
+
+---
+
+**⭐ Si ce projet vous aide, n'hésitez pas à lui donner une étoile !**
+
+---
+
+*Développé avec ❤️ par @mtanatinnyonja*

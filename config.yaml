@@ -1,0 +1,208 @@
+# Configuration du Bot de Trading GOLD (XAU/USD)
+# ================================================
+
+# Connexion MetaTrader 5 (GOLD sur Forex)
+mt5:
+  login: 0  # Votre numéro de compte MT5 (0 = utilise le compte connecté)
+  password: ""  # Mot de passe (vide = utilise le compte connecté)
+  server: ""  # Serveur du broker (ex: "ICMarkets-Demo")
+  symbol: "XAUUSD"  # GOLD sur forex
+  
+# Mode de trading
+trading:
+  mode: "demo"  # "demo" ou "real" (TOUJOURS commencer en demo!)
+  platform: "mt5"  # "mt5" pour GOLD
+  
+  # PROFIL DE CAPITAL - Choisissez selon votre capital
+  # "micro"   : 10-100 USD   (débutants, micro lots)
+  # "small"   : 100-500 USD  (petits comptes)
+  # "medium"  : 500-2000 USD (comptes moyens)
+  # "large"   : 2000+ USD    (comptes importants)
+  capital_profile: "micro"  # ← CHANGEZ ICI selon votre capital, "deriv" pour VIX
+  
+# ═══════════════════════════════════════════════════════════════
+# PROFILS DE CAPITAL - Paramètres adaptés selon votre budget
+# ═══════════════════════════════════════════════════════════════
+
+# PROFIL MICRO (10-100 USD) - Pour débuter avec très peu
+capital_profiles:
+  micro:
+    risk_per_trade_percent: 2.0  # 2% (plus agressif car petit capital)
+    max_daily_trades: 5  # Maximum 5 trades/jour
+    max_daily_loss_percent: 10.0  # Arrêt si perte > 10%
+    
+    # TP/SL adaptés (plus petits objectifs)
+    take_profit_pips: 50  # 5 USD pour 0.01 lot
+    stop_loss_pips: 30  # 3 USD pour 0.01 lot
+    trailing_stop: false  # Désactivé pour micro capital
+    trailing_stop_pips: 20
+    
+    # Taille fixe pour micro capital
+    min_lots: 0.01  # 0.01 lot = 1 oz GOLD
+    max_lots: 0.01  # Toujours 0.01 lot (sécurité)
+    use_fixed_lot: true  # Utiliser taille fixe au lieu du calcul
+    fixed_lot_size: 0.01
+  
+  # PROFIL SMALL (100-500 USD) - Petit compte
+  small:
+    risk_per_trade_percent: 1.5  # 1.5% du capital
+    max_daily_trades: 8  # Maximum 8 trades/jour
+    max_daily_loss_percent: 8.0  # Arrêt si perte > 8%
+    
+    take_profit_pips: 100  # 10 USD pour 0.01 lot
+    stop_loss_pips: 50  # 5 USD pour 0.01 lot
+    trailing_stop: true
+    trailing_stop_pips: 40
+    
+    min_lots: 0.01
+    max_lots: 0.05  # Max 0.05 lot
+    use_fixed_lot: false  # Calcul automatique
+    fixed_lot_size: 0.01
+  
+  # PROFIL MEDIUM (500-2000 USD) - Compte moyen
+  medium:
+    risk_per_trade_percent: 1.0  # 1% du capital
+    max_daily_trades: 12  # Maximum 12 trades/jour
+    max_daily_loss_percent: 6.0  # Arrêt si perte > 6%
+    
+    take_profit_pips: 150  # 15 USD pour 0.01 lot
+    stop_loss_pips: 75  # 7.5 USD pour 0.01 lot
+    trailing_stop: true
+    trailing_stop_pips: 60
+    
+    min_lots: 0.01
+    max_lots: 0.20  # Max 0.20 lot
+    use_fixed_lot: false
+    fixed_lot_size: 0.01
+  
+  # PROFIL LARGE (2000+ USD) - Compte important
+  large:
+    risk_per_trade_percent: 1.0  # 1% du capital
+    max_daily_trades: 15  # Maximum 15 trades/jour
+    max_daily_loss_percent: 5.0  # Arrêt si perte > 5%
+    
+    take_profit_pips: 200  # 20 USD pour 0.01 lot
+    stop_loss_pips: 100  # 10 USD pour 0.01 lot
+    trailing_stop: true
+    trailing_stop_pips: 80
+    
+    min_lots: 0.01
+    max_lots: 1.0  # Max 1 lot
+    use_fixed_lot: false
+    fixed_lot_size: 0.01
+
+# Paramètres de trading (chargés selon le profil choisi)
+strategy:
+  # Ces valeurs seront écrasées par le profil sélectionné
+  timeframe: "H1"  # Timeframe principal (M15, M30, H1, H4)
+  confirmation_timeframe: "M30"  # Confirmation
+  trend_timeframe: "H4"  # Détection tendance
+  
+  # Gestion du risque (écrasé par le profil)
+  risk_per_trade_percent: 1.0
+  max_daily_trades: 15
+  max_daily_loss_percent: 5.0
+  
+  # Take Profit / Stop Loss (écrasé par le profil)
+  take_profit_pips: 200
+  stop_loss_pips: 100
+  trailing_stop: true
+  trailing_stop_pips: 80
+  
+  # Taille des positions (écrasé par le profil)
+  min_lots: 0.01
+  max_lots: 1.0
+  use_fixed_lot: false  # true = taille fixe, false = calcul auto
+  fixed_lot_size: 0.01  # Utilisé si use_fixed_lot = true
+  
+# Gestion des NEWS économiques
+news:
+  enabled: true  # Activer la détection des news
+  
+  # Arrêt du trading avant/après news
+  stop_before_news_min: 15  # Arrêter 15 min avant une news importante
+  stop_after_news_min: 30  # Attendre 30 min après la news
+  
+  # Trading pendant les news (AVANCÉ - Risqué !)
+  enable_news_trading: false  # false = Éviter les news, true = Trader les news
+  news_trade_multiplier: 2.0  # Multiplier le TP/SL pendant les news (plus volatil)
+  
+  # Types de news à surveiller
+  monitor_high_impact: true  # Surveiller les news haute importance (NFP, FED, etc.)
+  monitor_medium_impact: true  # Surveiller les news moyenne importance
+  
+  # Pays à surveiller (GOLD réagit surtout aux USA)
+  countries: ["USD", "US", "USA"]
+  
+  # Mise à jour du calendrier
+  update_interval_hours: 1  # Mettre à jour le calendrier toutes les heures
+  
+# Indicateurs techniques (adaptés pour GOLD)
+indicators:
+  # EMAs - Plus longues pour GOLD (tendances plus durables)
+  ema_fast: 20
+  ema_medium: 50
+  ema_slow: 200
+  
+  # RSI
+  rsi_period: 14
+  rsi_overbought: 70
+  rsi_oversold: 30
+  
+  # Bollinger Bands - Plus larges pour GOLD
+  bollinger_period: 20
+  bollinger_std: 2.5
+  
+  # MACD - Adapté pour H1
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  
+  # ATR - Important pour GOLD (volatilité)
+  atr_period: 14
+  atr_multiplier: 2.0  # Pour ajuster le SL dynamiquement
+  
+# Modèle Machine Learning (optimisé pour GOLD)
+model:
+  type: "random_forest"  # "random_forest", "xgboost"
+  lookback_candles: 50  # Moins de lookback pour GOLD (tendances plus claires)
+  retrain_every_days: 14  # Réentraîner toutes les 2 semaines
+  min_confidence: 0.60  # 60% de confiance minimum (GOLD plus prévisible)
+  
+  # Features spécifiques à GOLD
+  use_dxy_correlation: true  # Corrélation avec Dollar Index
+  use_oil_correlation: true  # Corrélation avec le pétrole
+  use_vix_correlation: true  # Corrélation avec la volatilité
+  
+# Backtesting (adapté pour GOLD)
+backtest:
+  start_date: "2024-01-01"  # Date de début
+  end_date: "2024-12-31"  # Date de fin
+  initial_capital: 10000  # Capital de départ en USD (plus élevé pour GOLD)
+  commission_per_lot: 7.0  # Commission du broker (ex: IC Markets = 7 USD/lot)
+  
+# Horaires de trading (GMT)
+trading_hours:
+  enabled: false
+  start_hour: 8  # 08:00 GMT
+  end_hour: 23  # 23:00 GMT
+  avoid_weekends: true
+  
+# Dashboard
+dashboard:
+  enabled: true
+  port: 8050
+  host: "127.0.0.1"  # Accessible uniquement localement
+  auto_open_browser: true
+  
+# Logging
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  log_to_file: true
+  log_file: "logs/trading_bot.log"
+  
+# Notifications (optionnel)
+notifications:
+  enabled: false
+  telegram_bot_token: ""
+  telegram_chat_id: ""

@@ -1,0 +1,8 @@
+train_accuracy: 1.0
+test_accuracy: 0.5562913907284768
+precision: 0.547945205479452
+recall: 0.9876543209876543
+f1: 0.7048458149779736
+roc_auc: 0.5837742504409171
+train_samples: 600
+test_samples: 151

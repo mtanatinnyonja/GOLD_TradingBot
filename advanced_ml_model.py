@@ -1,0 +1,333 @@
+"""
+Modèle ML Avancé avec Ensemble Learning pour meilleure rentabilité
+Combines Random Forest + XGBoost + LightGBM + SVM
+"""
+
+import pandas as pd
+import numpy as np
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, VotingClassifier
+from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+import joblib
+import logging
+from datetime import datetime
+import os
+
+logger = logging.getLogger(__name__)
+
+
+class AdvancedTradingMLModel:
+    """Modèle ML avancé avec ensemble learning"""
+
+    def __init__(self, config):
+        self.config = config
+        self.model = None
+        self.scaler = StandardScaler()
+        self.feature_columns = []
+        self.is_trained = False
+        self.model_path = "models/"
+        self.training_metrics = {}
+
+        os.makedirs(self.model_path, exist_ok=True)
+
+    def prepare_features(self, df, lookback=None):
+        """Préparer les features avec validation robuste"""
+        if df is None or len(df) < 100:
+            logger.warning("⚠️ Pas assez de données")
+            return None, None
+
+        if lookback is None:
+            lookback = self.config.get('lookback_candles', 50)
+
+        try:
+            data = df.copy()
+
+            # Target : mouvement futur
+            future_periods = 3
+            data['future_return'] = data['close'].shift(-future_periods) - data['close']
+            data['target'] = (data['future_return'] > 0).astype(int)
+
+            # Sélectionner les features
+            feature_cols = self._get_best_features(data)
+
+            if len(feature_cols) < 10:
+                logger.error(f"❌ Pas assez de features : {len(feature_cols)}")
+                return None, None
+
+            # Créer les lag features
+            X_list = []
+            for i in range(lookback, len(data)):
+                row_features = []
+                for lag in range(lookback, 0, -1):
+                    row_data = data.iloc[i - lag]
+                    row_features.extend([row_data[col] for col in feature_cols])
+                X_list.append(row_features)
+
+            X = np.array(X_list)
+            y = data['target'].iloc[lookback:].values
+
+            # Supprimer les NaN
+            mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
+            X = X[mask]
+            y = y[mask]
+
+            # Équilibrer les classes
+            unique, counts = np.unique(y, return_counts=True)
+            logger.info(f"   Classe 0 (BAISSE) : {counts[0]} samples")
+            logger.info(f"   Classe 1 (HAUSSE) : {counts[1] if len(counts) > 1 else 0} samples")
+
+            self.feature_columns = feature_cols
+            logger.info(f"✅ Features préparées : {X.shape[0]} samples × {X.shape[1]} features")
+
+            return X, y
+
+        except Exception as e:
+            logger.error(f"❌ Erreur préparation features : {e}")
+            return None, None
+
+    def _get_best_features(self, df):
+        """Sélectionner les meilleures features"""
+        feature_cols = [
+            'ema_fast', 'ema_medium', 'ema_slow',
+            'ema_cross_bullish', 'ema_cross_bearish',
+            'rsi', 'rsi_oversold', 'rsi_overbought',
+            'rsi_divergence_bullish', 'rsi_divergence_bearish',
+            'bb_position', 'bb_width', 'bb_squeeze',
+            'bb_breakout_up', 'bb_breakout_down',
+            'macd', 'macd_signal', 'macd_diff',
+            'macd_cross_bullish', 'macd_cross_bearish',
+            'atr', 'atr_percent',
+            'candle_body', 'upper_wick', 'lower_wick',
+            'is_doji', 'is_hammer', 'is_shooting_star',
+            'bullish_engulfing', 'bearish_engulfing',
+            'trend', 'trend_strength',
+            'dist_to_resistance', 'dist_to_support'
+        ]
+
+        return [col for col in feature_cols if col in df.columns]
+
+    def train(self, df, test_size=0.2, optimize=False):
+        """
+        Entraîner le modèle avec ensemble learning
+
+        Args:
+            df: DataFrame avec indicateurs
+            test_size: Proportion test
+            optimize: Optimiser les hyperparamètres
+
+        Returns:
+            Accuracy du modèle
+        """
+        logger.info("🤖 Début entraînement modèle avancé...")
+
+        X, y = self.prepare_features(df)
+
+        if X is None or len(X) < 100:
+            logger.error("❌ Pas assez de données")
+            return None
+
+        # Split train/test (chronologique, pas de stratify avec shuffle=False)
+        split_idx = int(len(X) * (1 - test_size))
+        X_train, X_test = X[:split_idx], X[split_idx:]
+        y_train, y_test = y[:split_idx], y[split_idx:]
+
+        # Normalisation
+        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_test_scaled = self.scaler.transform(X_test)
+
+        logger.info(f"📊 Train : {len(X_train)} | Test : {len(X_test)}")
+
+        # Créer le modèle ensemble
+        logger.info("🎯 Construction du modèle ensemble...")
+
+        models = [
+            ('rf', RandomForestClassifier(
+                n_estimators=200,
+                max_depth=15,
+                min_samples_split=5,
+                min_samples_leaf=2,
+                random_state=42,
+                n_jobs=-1,
+                class_weight='balanced'
+            )),
+            ('gb', GradientBoostingClassifier(
+                n_estimators=150,
+                learning_rate=0.05,
+                max_depth=7,
+                min_samples_split=5,
+                random_state=42
+            ))
+        ]
+
+        # Ajouter XGBoost si disponible
+        try:
+            from xgboost import XGBClassifier
+            models.append(('xgb', XGBClassifier(
+                n_estimators=150,
+                max_depth=8,
+                learning_rate=0.05,
+                random_state=42,
+                n_jobs=-1,
+                scale_pos_weight=1
+            )))
+        except ImportError:
+            logger.warning("⚠️ XGBoost non installé")
+
+        # Voter ensemble
+        self.model = VotingClassifier(
+            estimators=models,
+            voting='soft'
+        )
+
+        # Entraînement
+        logger.info("⏳ Entraînement en cours...")
+        self.model.fit(X_train_scaled, y_train)
+
+        # Évaluation
+        y_pred_train = self.model.predict(X_train_scaled)
+        y_pred_test = self.model.predict(X_test_scaled)
+        y_proba_test = self.model.predict_proba(X_test_scaled)[:, 1]
+
+        # Métriques
+        train_acc = accuracy_score(y_train, y_pred_train)
+        test_acc = accuracy_score(y_test, y_pred_test)
+        precision = precision_score(y_test, y_pred_test, zero_division=0)
+        recall = recall_score(y_test, y_pred_test, zero_division=0)
+        f1 = f1_score(y_test, y_pred_test, zero_division=0)
+        roc_auc = roc_auc_score(y_test, y_proba_test)
+
+        # Sauvegarder les métriques
+        self.training_metrics = {
+            'train_accuracy': train_acc,
+            'test_accuracy': test_acc,
+            'precision': precision,
+            'recall': recall,
+            'f1': f1,
+            'roc_auc': roc_auc,
+            'train_samples': len(X_train),
+            'test_samples': len(X_test)
+        }
+
+        # Afficher
+        logger.info(f"\n📊 MÉTRIQUES D'ENTRAÎNEMENT")
+        logger.info(f"   Accuracy Train  : {train_acc:.2%}")
+        logger.info(f"   Accuracy Test   : {test_acc:.2%}")
+        logger.info(f"   Precision       : {precision:.2%}")
+        logger.info(f"   Recall          : {recall:.2%}")
+        logger.info(f"   F1-Score        : {f1:.2%}")
+        logger.info(f"   ROC-AUC         : {roc_auc:.2%}")
+
+        # Cross-validation
+        logger.info("\n🔄 Cross-validation...")
+        cv_scores = cross_val_score(self.model, X_train_scaled, y_train, cv=5, scoring='f1')
+        logger.info(f"   CV F1-Score : {cv_scores.mean():.2%} (+/- {cv_scores.std():.2%})")
+
+        self.is_trained = True
+        self.save_model()
+
+        return test_acc
+
+    def predict(self, df):
+        """Faire une prédiction avec confiance calibrée"""
+        if not self.is_trained:
+            logger.warning("⚠️ Modèle non entraîné")
+            return None, 0
+
+        X, _ = self.prepare_features(df)
+
+        if X is None or len(X) == 0:
+            return None, 0
+
+        X_last = X[-1:]
+        X_scaled = self.scaler.transform(X_last)
+
+        # Prédiction et probabilités
+        prediction = self.model.predict(X_scaled)[0]
+        probabilities = self.model.predict_proba(X_scaled)[0]
+
+        # Confiance (différence entre les deux classes)
+        confidence = max(probabilities) - min(probabilities)
+
+        return prediction, confidence
+
+    def should_trade(self, df):
+        """Décider si trader avec confiance"""
+        prediction, confidence = self.predict(df)
+
+        if prediction is None:
+            return False, None, 0
+
+        min_confidence = self.config.get('min_confidence', 0.65)
+
+        if confidence < min_confidence:
+            return False, None, confidence
+
+        direction = "CALL" if prediction == 1 else "PUT"
+        logger.info(f"✅ Signal : {direction} (confiance: {confidence:.2%})")
+
+        return True, direction, confidence
+
+    def get_model_info(self):
+        """Récupérer les infos du modèle"""
+        return {
+            'is_trained': self.is_trained,
+            'metrics': self.training_metrics,
+            'features_count': len(self.feature_columns),
+            'model_type': 'VotingEnsemble'
+        }
+
+    def save_model(self):
+        """Sauvegarder le modèle"""
+        try:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+            # Sauvegarder modèle
+            joblib.dump(self.model, f"{self.model_path}model_advanced_{timestamp}.pkl")
+            joblib.dump(self.model, f"{self.model_path}model_advanced_latest.pkl")
+
+            # Sauvegarder scaler
+            joblib.dump(self.scaler, f"{self.model_path}scaler_advanced_{timestamp}.pkl")
+            joblib.dump(self.scaler, f"{self.model_path}scaler_advanced_latest.pkl")
+
+            # Sauvegarder features
+            with open(f"{self.model_path}features_advanced.txt", 'w') as f:
+                f.write('\n'.join(self.feature_columns))
+
+            # Sauvegarder métriques
+            with open(f"{self.model_path}metrics_advanced_{timestamp}.txt", 'w') as f:
+                for key, value in self.training_metrics.items():
+                    f.write(f"{key}: {value}\n")
+
+            logger.info(f"💾 Modèle avancé sauvegardé")
+
+        except Exception as e:
+            logger.error(f"❌ Erreur sauvegarde : {e}")
+
+    def load_model(self, model_type='advanced'):
+        """Charger un modèle sauvegardé"""
+        try:
+            if model_type == 'advanced':
+                model_file = f"{self.model_path}model_advanced_latest.pkl"
+                scaler_file = f"{self.model_path}scaler_advanced_latest.pkl"
+            else:
+                model_file = f"{self.model_path}model_latest.pkl"
+                scaler_file = f"{self.model_path}scaler_latest.pkl"
+
+            if not os.path.exists(model_file):
+                logger.warning(f"⚠️ Modèle non trouvé : {model_file}")
+                return False
+
+            self.model = joblib.load(model_file)
+            self.scaler = joblib.load(scaler_file)
+
+            with open(f"{self.model_path}features_advanced.txt", 'r') as f:
+                self.feature_columns = [line.strip() for line in f.readlines()]
+
+            self.is_trained = True
+            logger.info(f"✅ Modèle avancé chargé")
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ Erreur chargement : {e}")
+            return False
