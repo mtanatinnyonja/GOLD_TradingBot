@@ -167,7 +167,7 @@ model:
   type: "random_forest"  # "random_forest", "xgboost"
   lookback_candles: 50  # Moins de lookback pour GOLD (tendances plus claires)
   retrain_every_days: 14  # Réentraîner toutes les 2 semaines
-  min_confidence: 0.60  # 60% de confiance minimum (GOLD plus prévisible)
+  min_confidence: 0.50  # 50% de confiance minimum (pour plus de trades pendant test)
   
   # Features spécifiques à GOLD
   use_dxy_correlation: true  # Corrélation avec Dollar Index
