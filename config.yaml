@@ -189,12 +189,12 @@ indicators:
   atr_period: 14
   atr_multiplier: 2.0  # Pour ajuster le SL dynamiquement
   
-# Modèle Machine Learning (optimisé pour GOLD)
+# Modèle Machine Learning (optimisé pour GOLD - BON COMPROMIS)
 model:
   type: "random_forest"  # "random_forest", "xgboost"
   lookback_candles: 20  # Réduit pour avoir plus de données utilisables
   retrain_every_days: 14  # Réentraîner toutes les 2 semaines
-  min_confidence: 0.45  # 45% de confiance minimum (pour plus de trades pendant test)
+  min_confidence: 0.60  # � AJUSTÉ: 60% pour plus de trades (mais toujours fiable)
   
   # Features spécifiques à GOLD
   use_dxy_correlation: true  # Corrélation avec Dollar Index
@@ -216,9 +216,9 @@ advanced_ai:
   batch_size: 32  # Taille des lots
   validation_split: 0.2  # 20% validation
   
-  # Poids dans décision finale
-  lstm_weight: 0.3  # 30% IA LSTM + 70% ML classique
-  ensemble_min_confidence: 0.6  # Confiance minimum ensemble
+  # Poids dans décision finale - BON COMPROMIS
+  lstm_weight: 0.4  # � AJUSTÉ: 40% IA + 60% ML (accord souhaité mais pas obligatoire)
+  ensemble_min_confidence: 0.65  # � AJUSTÉ: 65% minimum (plus de trades)
 
 # Réentraînement automatique du modèle ML
 auto_retraining:

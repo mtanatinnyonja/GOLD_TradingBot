@@ -349,14 +349,19 @@ class GoldTradingBot:
 
                     should_trade_ai, direction_ai, confidence_ai = self.ai_model.should_trade(data_dict)
 
+                    # � COMPROMIS: Accord souhaité mais pas obligatoire
                     if should_trade_ai and direction_ml == direction_ai:
                         confidence_ml = min(1.0, (confidence_ml + confidence_ai) / 2 * 1.1)
                         logger.info(f"   ✅ ML + IA alignés → Confiance: {confidence_ml:.2%}")
                     elif should_trade_ai and direction_ml != direction_ai:
-                        confidence_ml *= 0.7
-                        logger.warning(f"   ⚠️ Désaccord ML/IA → Confiance: {confidence_ml:.2%}")
+                        confidence_ml *= 0.8  # 🔄 PÉNALITÉ moins sévère
+                        logger.info(f"   ⚠️ Désaccord ML/IA → Confiance ajustée: {confidence_ml:.2%}")
+                    else:
+                        confidence_ml *= 0.9  # � PÉNALITÉ légère si IA négative
+                        logger.info(f"   🤔 IA négative → Confiance ajustée: {confidence_ml:.2%}")
                 except:
-                    pass
+                    logger.info("   ⚠️ IA indisponible → Signal rejeté (mode fiable)")
+                    return None  # 🔒 Rejet si IA ne fonctionne pas
 
             # === AMÉLIORATION: Market Intelligence ===
             regime = 'NORMAL'
@@ -373,8 +378,18 @@ class GoldTradingBot:
             if confidence_ml < min_confidence:
                 return None
 
-            bid, ask = self.mt5.get_current_price()
+            # � FILTRES VOLATILITÉ ajustés (moins stricts)
             atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
+            atr_mean = df_with_indicators['atr'].tail(20).mean() if 'atr' in df_with_indicators.columns else 2.0
+
+            if atr > atr_mean * 2.0:  # 🔄 Seuil moins strict
+                logger.info(f"   ⚠️ Trop volatil (ATR: {atr:.2f} > {atr_mean*2.0:.2f}) → Signal rejeté")
+                return None
+            elif atr < atr_mean * 0.3:  # 🔄 Seuil moins strict
+                logger.info(f"   ⚠️ Marché trop calme (ATR: {atr:.2f} < {atr_mean*0.3:.2f}) → Signal rejeté")
+                return None
+
+            bid, ask = self.mt5.get_current_price()
 
             return {
                 'direction': direction_ml,
@@ -761,13 +776,13 @@ class GoldTradingBot:
                     last_market_analysis_time = now
                     self.market_intel.print_market_analysis()
 
-                # Analyse trading toutes les 5 min
-                if last_analysis_time is None or (now - last_analysis_time).seconds >= 300:
+                # Analyse trading toutes les 10 min (COMPROMIS)
+                if last_analysis_time is None or (now - last_analysis_time).seconds >= 600:
                     last_analysis_time = now
 
                     signal = self.analyze_market()
 
-                    if signal and len(self.open_positions) < 3:
+                    if signal and len(self.open_positions) < 2:  # � AJUSTÉ: Max 2 positions (plus de trades)
                         logger.info("🔍 Analyse GOLD...")
                         self.open_position(signal)
                     # Pas de log quand pas de signal - silence en arrière-plan
