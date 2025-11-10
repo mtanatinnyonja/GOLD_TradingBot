@@ -203,7 +203,7 @@ model:
 
 # IA LSTM Avancée (Optionnel - nécessite TensorFlow)
 advanced_ai:
-  enabled: false  # true = Activer IA LSTM (nécessite: pip install tensorflow)
+  enabled: true  # true = Activer IA LSTM (nécessite: pip install tensorflow)
   
   # Configuration LSTM
   lstm_sequence_length: 60  # 60 bougies pour prédiction

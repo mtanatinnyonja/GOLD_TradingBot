@@ -17,7 +17,7 @@
 
 ### 🧠 **Intelligence Artificielle Révolutionnaire**
 - 🤖 **Machine Learning Ensemble** : Random Forest + Gradient Boosting + XGBoost
-- 🧠 **IA LSTM Avancée** : Réseau neuronal multi-timeframe (optionnel)
+- 🧠 **IA LSTM Avancée** : Réseau neuronal multi-timeframe (✅ ACTIVÉ - TensorFlow 2.20.0)
 - 🎯 **Apprentissage des Échecs** : Auto-amélioration continue à partir des erreurs
 - 📊 **40+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns
 
@@ -113,7 +113,7 @@ START_BOT.bat          ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
 │  ├─ advanced_ml_model.py       ← Machine Learning principal
 │  ├─ failure_analyzer.py        ← 🧠 Apprentissage des échecs (NOUVEAU)
 │  ├─ scalping_strategy.py       ← ⚡ Mode scalping M5/M15 (NOUVEAU)
-│  └─ advanced_ai_model.py       ← IA LSTM avancée (optionnel)
+│  └─ advanced_ai_model.py       ← IA LSTM avancée (✅ ACTIVÉ - TensorFlow 2.20.0)
 │
 ├─ 🔧 CORE COMPONENTS/
 │  ├─ technical_indicators.py    ← 40+ indicateurs + scalping
@@ -184,7 +184,7 @@ VotingClassifier([
 ])
 ```
 
-### 🧠 **IA LSTM Avancée (Optionnel)**
+### 🧠 **IA LSTM Avancée (✅ ACTIVÉ - TensorFlow 2.20.0)**
 ```python
 # Réseau neuronal multi-timeframe
 LSTM_Model(
@@ -391,13 +391,13 @@ pyyaml>=6.0.0          # Configuration YAML
 colorlog>=6.7.0        # Logs colorés
 ```
 
-### 🧠 **IA Avancée (Optionnel)**
+### 🧠 **IA Avancée (✅ INSTALLÉ)**
 ```bash
-# Pour activer l'IA LSTM avancée :
-pip install tensorflow>=2.13.0
-pip install keras>=2.13.0
+# IA LSTM activée avec TensorFlow 2.20.0 :
+✅ tensorflow>=2.20.0
+✅ keras>=3.12.0
 
-# Puis dans config.yaml :
+# Configuration activée dans config.yaml :
 advanced_ai:
   enabled: true
 ```
