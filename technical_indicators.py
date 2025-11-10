@@ -35,13 +35,16 @@ class TechnicalIndicators:
         Returns:
             DataFrame avec tous les indicateurs
         """
-        if df is None or len(df) < 50:
-            logger.warning("⚠️ Pas assez de données pour calculer les indicateurs")
+        min_data_len = self.config.get('min_data_length', 30)
+        if df is None or len(df) < min_data_len:
+            logger.warning(f"⚠️ Pas assez de données pour calculer les indicateurs: {len(df) if df is not None else 0} < {min_data_len}")
             return None
         
         try:
             # Copie pour ne pas modifier l'original
             data = df.copy()
+            
+            logger.info(f"📊 Calcul indicateurs sur {len(data)} bougies...")
             
             # EMAs (Moyennes Mobiles Exponentielles)
             data = self.add_emas(data)
@@ -68,15 +71,49 @@ class TechnicalIndicators:
             # Tendance
             data = self.add_trend_indicators(data)
             
-            # Supprimer les NaN
-            data = data.dropna()
+            # Remplir les NaN avec des valeurs par défaut plutôt que les supprimer
+            # Garder plus de données pour le ML
+            data = self._fill_nan_values(data)
+
+            # Supprimer seulement les premières lignes où il manque vraiment des données critiques
+            # Permettre configuration via config pour ne pas tronquer trop agressivement
+            min_valid_rows = max(5, int(self.config.get('min_valid_rows', 5)))
+            if len(data) > min_valid_rows:
+                data = data.iloc[min_valid_rows:].copy()
             
-            logger.info(f"✅ {len(data.columns)} indicateurs calculés")
+            logger.info(f"✅ {len(data.columns)} indicateurs calculés sur {len(data)} lignes finales")
             return data
             
         except Exception as e:
             logger.error(f"❌ Erreur calcul indicateurs : {e}")
+            import traceback
+            traceback.print_exc()
             return None
+    
+    def _fill_nan_values(self, df):
+        """Remplir les valeurs NaN de manière intelligente"""
+        data = df.copy()
+        
+        # Remplir les indicateurs avec des valeurs par défaut
+        num_cols = data.select_dtypes(include=['number']).columns
+        # Forward/backward fill d'abord
+        data[num_cols] = data[num_cols].ffill().bfill()
+
+        # Pour les colonnes numériques encore NaN, appliquer des valeurs neutres selon le type
+        for col in num_cols:
+            if data[col].isna().any():
+                if col.startswith('rsi'):
+                    data[col] = data[col].fillna(50)  # RSI neutre
+                elif col.startswith('bb_'):
+                    data[col] = data[col].fillna(0)   # Bollinger neutre
+                elif col.startswith('ema'):
+                    data[col] = data[col].fillna(data['close'])  # EMA = prix de clôture
+                elif col == 'volume':
+                    data[col] = data[col].fillna(0)
+                else:
+                    data[col] = data[col].fillna(0)
+        
+        return data
     
     def add_emas(self, df):
         """Ajouter les EMAs"""

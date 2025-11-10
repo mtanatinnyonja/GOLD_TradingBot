@@ -165,9 +165,9 @@ indicators:
 # Modèle Machine Learning (optimisé pour GOLD)
 model:
   type: "random_forest"  # "random_forest", "xgboost"
-  lookback_candles: 50  # Moins de lookback pour GOLD (tendances plus claires)
+  lookback_candles: 20  # Réduit pour avoir plus de données utilisables
   retrain_every_days: 14  # Réentraîner toutes les 2 semaines
-  min_confidence: 0.50  # 50% de confiance minimum (pour plus de trades pendant test)
+  min_confidence: 0.45  # 45% de confiance minimum (pour plus de trades pendant test)
   
   # Features spécifiques à GOLD
   use_dxy_correlation: true  # Corrélation avec Dollar Index

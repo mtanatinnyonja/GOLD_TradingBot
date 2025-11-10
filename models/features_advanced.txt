@@ -32,3 +32,8 @@ trend
 trend_strength
 dist_to_resistance
 dist_to_support
+open
+high
+low
+close
+volume

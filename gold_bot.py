@@ -264,23 +264,35 @@ class GoldTradingBot:
         """Analyser le marché (mode hybride intelligent)"""
         try:
             lookback = self.config['model']['lookback_candles']
+            # Récupérer plus de données pour compenser la perte après indicateurs
+            count_needed = lookback + 250  # Beaucoup plus de marge
+            
             df = self.mt5.get_candles(
                 timeframe=self.config['strategy']['timeframe'],
-                count=lookback + 100
+                count=count_needed
             )
 
-            if df is None or len(df) < lookback:
+            if df is None or len(df) < count_needed // 2:
+                logger.warning(f"❌ Pas assez de données: {len(df) if df is not None else 0} / {count_needed}")
                 return None
 
             # Ajouter indicateurs
             df_with_indicators = self.indicators.add_all_indicators(df)
-            if df_with_indicators is None:
+            if df_with_indicators is None or len(df_with_indicators) < lookback + 10:
+                logger.warning(f"❌ Pas assez de données après indicateurs: {len(df_with_indicators) if df_with_indicators is not None else 0} / {lookback + 10}")
                 return None
+
+            logger.info(f"📊 Données disponibles: {len(df_with_indicators)} lignes pour ML")
 
             # === PRÉDICTION ML (vos modèles) ===
             should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators)
 
             if not should_trade_ml:
+                # Afficher détails diagnostiques pour comprendre pourquoi pas de signal
+                try:
+                    logger.info(f"   Pas de signal ML (direction: {direction_ml} | confiance: {confidence_ml:.2%})")
+                except:
+                    logger.info("   Pas de signal ML")
                 return None
 
             # === AMÉLIORATION: IA Avancée ===

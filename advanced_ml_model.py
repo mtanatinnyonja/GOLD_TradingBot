@@ -33,48 +33,82 @@ class AdvancedTradingMLModel:
 
     def prepare_features(self, df, lookback=None):
         """Préparer les features avec validation robuste"""
-        if df is None or len(df) < 100:
-            logger.warning("⚠️ Pas assez de données")
+        if df is None:
+            logger.warning("⚠️ Aucune donnée")
             return None, None
 
         if lookback is None:
-            lookback = self.config.get('lookback_candles', 50)
+            lookback = self.config.get('lookback_candles', 20)
+
+        # Vérifier qu'on a assez de données AVANT de créer les features
+        # Réduire l'exigence pour être plus tolérant en production
+        min_required = lookback + self.config.get('min_extra_samples', 10)
+        if len(df) < min_required:
+            logger.warning(f"⚠️ Pas assez de données: {len(df)} < {min_required}")
+            return None, None
 
         try:
+            # Copier et remplir les NaN de façon robuste pour générer des séquences
             data = df.copy()
+            data = data.ffill().bfill()
 
             # Target : mouvement futur
             future_periods = 3
             data['future_return'] = data['close'].shift(-future_periods) - data['close']
             data['target'] = (data['future_return'] > 0).astype(int)
 
-            # Sélectionner les features
-            feature_cols = self._get_best_features(data)
+            # Sélectionner les features disponibles
+            feature_cols = self._get_available_features(data)
 
-            if len(feature_cols) < 10:
-                logger.error(f"❌ Pas assez de features : {len(feature_cols)}")
+            if len(feature_cols) < 5:
+                logger.error(f"❌ Pas assez de features disponibles : {len(feature_cols)}")
                 return None, None
 
-            # Créer les lag features
+            logger.info(f"📋 Utilisation de {len(feature_cols)} features")
+
+            # Créer les lag features avec plus de robustesse
             X_list = []
-            for i in range(lookback, len(data)):
+            valid_indices = []
+            
+            for i in range(lookback, len(data) - future_periods):
                 row_features = []
+                has_nan = False
+                
                 for lag in range(lookback, 0, -1):
-                    row_data = data.iloc[i - lag]
-                    row_features.extend([row_data[col] for col in feature_cols])
-                X_list.append(row_features)
+                    idx = i - lag
+                    # Si on est en bordure, utiliser la première/dernière valeur (padding)
+                    if idx < 0:
+                        idx = 0
+                    if idx >= len(data):
+                        idx = len(data) - 1
+
+                    row_data = data.iloc[idx]
+                    for col in feature_cols:
+                        val = row_data.get(col, 0)
+                        if pd.isna(val):
+                            # Après ffill/bfill il ne devrait plus y en avoir
+                            val = 0
+                        row_features.append(val)
+                
+                if not has_nan and len(row_features) == len(feature_cols) * lookback:
+                    X_list.append(row_features)
+                    valid_indices.append(i)
+
+            if len(X_list) == 0:
+                logger.warning("❌ Aucune séquence valide générée")
+                return None, None
 
             X = np.array(X_list)
-            y = data['target'].iloc[lookback:].values
+            y = data['target'].iloc[valid_indices].values
 
-            # Supprimer les NaN
-            mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
-            X = X[mask]
-            y = y[mask]
+            # Validation finale (tolérer petits jeux de données pour diagnostic)
+            if len(X) < self.config.get('min_final_samples', 5):
+                logger.warning(f"❌ Pas assez de samples finaux: {len(X)}")
+                return None, None
 
             # Équilibrer les classes
             unique, counts = np.unique(y, return_counts=True)
-            logger.info(f"   Classe 0 (BAISSE) : {counts[0]} samples")
+            logger.info(f"   Classe 0 (BAISSE) : {counts[0] if len(counts) > 0 else 0} samples")
             logger.info(f"   Classe 1 (HAUSSE) : {counts[1] if len(counts) > 1 else 0} samples")
 
             self.feature_columns = feature_cols
@@ -84,11 +118,14 @@ class AdvancedTradingMLModel:
 
         except Exception as e:
             logger.error(f"❌ Erreur préparation features : {e}")
+            import traceback
+            traceback.print_exc()
             return None, None
 
-    def _get_best_features(self, df):
-        """Sélectionner les meilleures features"""
-        feature_cols = [
+    def _get_available_features(self, df):
+        """Sélectionner les features disponibles dans le DataFrame"""
+        # Liste complète des features possibles
+        potential_features = [
             'ema_fast', 'ema_medium', 'ema_slow',
             'ema_cross_bullish', 'ema_cross_bearish',
             'rsi', 'rsi_oversold', 'rsi_overbought',
@@ -102,10 +139,19 @@ class AdvancedTradingMLModel:
             'is_doji', 'is_hammer', 'is_shooting_star',
             'bullish_engulfing', 'bearish_engulfing',
             'trend', 'trend_strength',
-            'dist_to_resistance', 'dist_to_support'
+            'dist_to_resistance', 'dist_to_support',
+            # Features de base si les autres manquent
+            'open', 'high', 'low', 'close', 'volume'
         ]
 
-        return [col for col in feature_cols if col in df.columns]
+        # Retourner seulement les features qui existent
+        available = [col for col in potential_features if col in df.columns and not df[col].isna().all()]
+        
+        logger.info(f"📊 Features disponibles: {len(available)}/{len(potential_features)}")
+        if len(available) < len(potential_features) // 2:
+            logger.warning(f"⚠️ Beaucoup de features manquantes. Disponibles: {available[:10]}...")
+        
+        return available
 
     def train(self, df, test_size=0.2, optimize=False):
         """
