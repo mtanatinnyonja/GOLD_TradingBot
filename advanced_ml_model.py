@@ -189,8 +189,8 @@ class AdvancedTradingMLModel:
 
         models = [
             ('rf', RandomForestClassifier(
-                n_estimators=200,
-                max_depth=15,
+                n_estimators=100,  # Réduit de 200 à 100 pour vitesse
+                max_depth=10,      # Réduit de 15 à 10 pour vitesse
                 min_samples_split=5,
                 min_samples_leaf=2,
                 random_state=42,
@@ -198,9 +198,9 @@ class AdvancedTradingMLModel:
                 class_weight='balanced'
             )),
             ('gb', GradientBoostingClassifier(
-                n_estimators=150,
-                learning_rate=0.05,
-                max_depth=7,
+                n_estimators=50,   # Réduit de 150 à 50 pour vitesse
+                learning_rate=0.1, # Augmenté de 0.05 à 0.1 pour compenser
+                max_depth=5,       # Réduit de 7 à 5 pour vitesse
                 min_samples_split=5,
                 random_state=42
             ))
@@ -210,12 +210,13 @@ class AdvancedTradingMLModel:
         try:
             from xgboost import XGBClassifier
             models.append(('xgb', XGBClassifier(
-                n_estimators=150,
-                max_depth=8,
-                learning_rate=0.05,
+                n_estimators=50,   # Réduit de 150 à 50 pour vitesse
+                max_depth=5,       # Réduit de 8 à 5 pour vitesse
+                learning_rate=0.1, # Augmenté de 0.05 à 0.1
                 random_state=42,
                 n_jobs=-1,
-                scale_pos_weight=1
+                scale_pos_weight=1,
+                verbosity=0        # Réduire les logs
             )))
         except ImportError:
             logger.warning("⚠️ XGBoost non installé")
@@ -264,10 +265,11 @@ class AdvancedTradingMLModel:
         logger.info(f"   F1-Score        : {f1:.2%}")
         logger.info(f"   ROC-AUC         : {roc_auc:.2%}")
 
-        # Cross-validation
-        logger.info("\n🔄 Cross-validation...")
-        cv_scores = cross_val_score(self.model, X_train_scaled, y_train, cv=5, scoring='f1')
-        logger.info(f"   CV F1-Score : {cv_scores.mean():.2%} (+/- {cv_scores.std():.2%})")
+        # Cross-validation désactivée pour plus de rapidité
+        # Pour activer: décommenter les lignes ci-dessous
+        # logger.info("\n🔄 Cross-validation...")
+        # cv_scores = cross_val_score(self.model, X_train_scaled, y_train, cv=5, scoring='f1')
+        # logger.info(f"   CV F1-Score : {cv_scores.mean():.2%} (+/- {cv_scores.std():.2%})")
 
         self.is_trained = True
         self.save_model()

@@ -57,7 +57,9 @@ class CSVDataImporter:
                 return None
 
             # Nettoyage
+            logger.info(f"   Avant nettoyage : {len(df)} lignes")
             df = self._clean_data(df)
+            logger.info(f"   Après nettoyage : {len(df)} lignes")
 
             logger.info(f"✅ Données validées et nettoyées : {len(df)} lignes")
 
@@ -82,17 +84,18 @@ class CSVDataImporter:
             logger.error(f"❌ Pas assez de données : {len(df)} < 100")
             return False
 
-        # Vérifier les types
-        for col in self.required_columns:
+        # Vérifier les types (sauf timestamp)
+        numeric_cols = ['open', 'high', 'low', 'close']
+        for col in numeric_cols:
             try:
                 df[col] = pd.to_numeric(df[col], errors='coerce')
             except:
                 logger.error(f"❌ Colonne {col} non numérique")
                 return False
 
-        # Vérifier la timestamp
+        # Vérifier la timestamp (sans modifier le DataFrame original)
         try:
-            df['timestamp'] = pd.to_datetime(df['timestamp'])
+            pd.to_datetime(df['timestamp'])  # Juste valider, ne pas assigner
         except:
             logger.error("❌ Colonne 'timestamp' invalide")
             return False
@@ -113,8 +116,11 @@ class CSVDataImporter:
         """Nettoyer les données"""
         df = df.copy()
 
-        # Supprimer les doublons
-        df = df.drop_duplicates(subset=['timestamp'])
+        # Convertir timestamp en datetime AVANT de supprimer les doublons
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
+
+        # Supprimer les doublons (maintenant que timestamp est converti)
+        df = df.drop_duplicates(subset=['timestamp'], keep='first')
 
         # Trier par timestamp
         df = df.sort_values('timestamp').reset_index(drop=True)
@@ -126,10 +132,14 @@ class CSVDataImporter:
             else:
                 df['volume'] = 1.0
 
-        # Remplir les NaN
-        df = df.fillna(method='ffill').fillna(method='bfill')
+        # Remplir les NaN (méthode moderne)
+        df = df.ffill().bfill()
 
-        logger.info(f"🧹 Doublons supprimés, données triées et complétées")
+        # Supprimer les lignes restantes avec NaN dans les colonnes critiques
+        critical_cols = ['open', 'high', 'low', 'close']
+        df = df.dropna(subset=critical_cols)
+
+        logger.info(f"🧹 Doublons supprimés, données triées et complétées : {len(df)} lignes")
 
         return df
 
