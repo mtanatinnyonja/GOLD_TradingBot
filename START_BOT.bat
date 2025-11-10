@@ -63,9 +63,11 @@ echo [Verification] Modeles ML...
 if exist "models\model_advanced_latest.pkl" (
     echo [OK] Modele Avance present
     set "MODEL_TYPE=Advanced"
+    goto START_BOT
 ) else if exist "models\model_latest.pkl" (
     echo [OK] Modele Standard present
     set "MODEL_TYPE=Standard"
+    goto START_BOT
 ) else (
     echo [ATTENTION] Aucun modele ML trouve
     echo.
@@ -159,6 +161,8 @@ if exist "models\model_advanced_latest.pkl" (
         exit /b 1
     )
 )
+
+:START_BOT
 
 REM Verification config
 if not exist "config.yaml" (

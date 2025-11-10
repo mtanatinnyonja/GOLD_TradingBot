@@ -1,156 +1,198 @@
-# 📚 GOLD Trading Bot - Complete Documentation
+# 📚 GOLD Trading Bot - Documentation
 
-Welcome to the comprehensive documentation for the GOLD Trading Bot! This wiki provides detailed guides, tutorials, and reference materials.
+Bienvenue dans la documentation complète du Bot de Trading GOLD ! Cette documentation fournit des guides détaillés, tutoriels et références techniques.
 
-## 🚀 Quick Start Guides
+## 🚀 Démarrage Rapide
 
-### For Beginners
-- **[Installation Guide](Installation-Guide)** - Step-by-step setup
-- **[First Run Tutorial](First-Run-Tutorial)** - Your first bot execution
-- **[Understanding Results](Understanding-Results)** - Interpret backtest results
+### Pour les Débutants
+- **[Guide d'Installation](Installation-Guide.md)** - Installation étape par étape
+- **[Guide de Démarrage Rapide](Quick-Start-Guide.md)** - Votre première exécution du bot
+- **[Configuration de Base](https://github.com/mtanatinnyonja/GOLD_TradingBot#⚙️-configuration-rapide)** - Personnaliser votre bot
 
-### For Intermediate Users  
-- **[Configuration Guide](Configuration-Guide)** - Customize your bot
-- **[Risk Management](Risk-Management)** - Optimize your risk settings
-- **[Trading Strategies](Trading-Strategies)** - Understand the algorithms
+### Pour les Utilisateurs Intermédiaires
+- **[Moteur IA](ML-Engine.md)** - Comment fonctionne l'intelligence artificielle
+- **[Gestion des Risques](Risk-Management.md)** - Optimiser vos paramètres de risque
+- **[Configuration Avancée](https://github.com/mtanatinnyonja/GOLD_TradingBot#⚙️-configuration-rapide)** - Profils de capital et réglages
 
-### For Advanced Users
-- **[Development Guide](Development-Guide)** - Modify and extend the bot
-- **[API Reference](API-Reference)** - Technical documentation
-- **[Performance Optimization](Performance-Optimization)** - Speed up your bot
+### Pour les Utilisateurs Avancés
+- **[Scripts Python](https://github.com/mtanatinnyonja/GOLD_TradingBot#🎯-utilisation)** - Utilisation des modules individuels
+- **[Optimisation](https://github.com/mtanatinnyonja/GOLD_TradingBot#🔧-maintenance-optionnel)** - Améliorer les performances
+- **[Dépannage](https://github.com/mtanatinnyonja/GOLD_TradingBot#🔍-troubleshooting)** - Résoudre les problèmes courants
 
-## 🏗️ Architecture Documentation
+## 🏗️ Architecture du Système
 
-### Core Components
-- **[Machine Learning Engine](ML-Engine)** - How the AI works
-- **[Technical Indicators](Technical-Indicators)** - All indicators explained
-- **[News Detection System](News-Detection)** - Economic calendar integration
-- **[Backtesting Framework](Backtesting-Framework)** - Validation methodology
+### Composants Principaux
+- **Bot Principal** (`gold_bot.py`) - Cœur du système de trading
+- **Modèles ML** (`advanced_ml_model.py`, `advanced_ai_model.py`) - Intelligence artificielle
+- **Indicateurs Techniques** (`technical_indicators.py`) - 40+ indicateurs
+- **Connecteur MT5** (`mt5_connector.py`) - Interface MetaTrader 5
+- **Gestion Risque** (`advanced_risk_manager.py`) - Protection du capital
 
-### Integration Guides
-- **[MetaTrader 5 Setup](MT5-Setup)** - Broker configuration
-- **[Data Sources](Data-Sources)** - Historical data management
-- **[Live Trading](Live-Trading)** - Production deployment
+### Modules Spécialisés
+- **Analyse des Échecs** (`failure_analyzer.py`) - Apprentissage continu
+- **Scalping** (`scalping_strategy.py`) - Trading haute fréquence
+- **Détection News** (`news_detector.py`) - Évitement des événements majeurs
+- **Intelligence Marché** (`market_intelligence.py`) - Corrélations marchés
 
-## 🎯 Trading Guides
+## 📊 Fonctionnalités Clés
 
-### Strategy Guides
-- **[GOLD Market Analysis](Gold-Market-Analysis)** - Understanding XAU/USD
-- **[Entry Strategies](Entry-Strategies)** - When to enter trades
-- **[Exit Strategies](Exit-Strategies)** - When to close positions
-- **[Market Conditions](Market-Conditions)** - Adapting to different markets
+### Intelligence Artificielle
+- **Ensemble Learning** : Random Forest + Gradient Boosting + XGBoost
+- **IA LSTM** : Réseaux de neurones pour analyse temporelle
+- **Apprentissage des Échecs** : Amélioration automatique continue
+- **780+ Variables** : Features techniques et patterns
 
-### Risk Management
-- **[Position Sizing](Position-Sizing)** - Calculate optimal position size
-- **[Kelly Criterion](Kelly-Criterion)** - Mathematical approach to risk
-- **[Stop Loss Strategies](Stop-Loss-Strategies)** - Protect your capital
-- **[Portfolio Management](Portfolio-Management)** - Multiple symbol trading
+### Gestion du Risque
+- **Critère de Kelly** : Dimensionnement optimal des positions
+- **Stop Loss Dynamique** : Basé sur l'ATR (volatilité)
+- **Profils de Capital** : Micro, Small, Medium, Large, Scalping
+- **Limites Multi-Niveau** : Protection compte et trade
 
-## 🔧 Technical Guides
+### Trading Adaptatif
+- **Multi-Timeframe** : H1/H4 + M5/M15 pour scalping
+- **Mode Scalping** : Jusqu'à 50 trades/jour
+- **Filtrage Confiance** : Seulement les meilleurs signaux
+- **Adaptation Marché** : Apprentissage des conditions locales
 
-### Machine Learning
-- **[Feature Engineering](Feature-Engineering)** - Creating predictive features
-- **[Model Training](Model-Training)** - Training process explained
-- **[Model Evaluation](Model-Evaluation)** - Assess model performance
-- **[Ensemble Methods](Ensemble-Methods)** - Combining multiple models
+## 📁 Structure des Fichiers
 
-### Development
-- **[Code Structure](Code-Structure)** - Understanding the codebase
-- **[Adding Indicators](Adding-Indicators)** - Create custom indicators
-- **[Custom Strategies](Custom-Strategies)** - Build your own strategies
-- **[Testing Framework](Testing-Framework)** - Unit and integration tests
+```
+GOLD_TradingBot/
+├── 🐍 Scripts Python/
+│   ├── gold_bot.py                   # Bot principal
+│   ├── advanced_ml_model.py          # ML ensemble
+│   ├── advanced_ai_model.py          # IA LSTM
+│   ├── technical_indicators.py       # Indicateurs
+│   ├── mt5_connector.py              # Interface MT5
+│   ├── advanced_risk_manager.py      # Gestion risque
+│   ├── failure_analyzer.py           # Apprentissage échecs
+│   ├── scalping_strategy.py          # Stratégie scalping
+│   ├── backtester_advanced.py        # Backtesting
+│   ├── train_from_csv.py             # Entraînement rapide
+│   ├── master_training.py            # Pipeline complet
+│   └── [autres modules...]
+│
+├── ⚙️ Configuration/
+│   ├── config.yaml                   # Paramètres principaux
+│   └── requirements.txt              # Dépendances Python
+│
+├── 📊 Données & Modèles/
+│   ├── data/                         # Données historiques
+│   ├── models/                       # Modèles entraînés
+│   └── logs/                         # Historique trading
+│
+└── 📚 Documentation/
+    ├── Home.md                       # Cette page
+    ├── Installation-Guide.md         # Guide installation
+    ├── Quick-Start-Guide.md          # Démarrage rapide
+    ├── ML-Engine.md                  # Moteur IA
+    └── Risk-Management.md            # Gestion risques
+```
 
-## 📊 Performance Analysis
+## 🎯 Utilisation Quotidienne
 
-### Metrics and KPIs
-- **[Performance Metrics](Performance-Metrics)** - Key performance indicators
-- **[Backtesting Results](Backtesting-Results)** - Historical performance
-- **[Risk Metrics](Risk-Metrics)** - Risk assessment tools
-- **[Benchmark Comparison](Benchmark-Comparison)** - Compare with market
+### Démarrage Simple
+1. **Double-cliquez** sur `START_BOT.bat`
+2. Le bot vérifie automatiquement les modèles
+3. Propose d'entraîner si nécessaire
+4. Lance le trading automatiquement
 
-### Optimization
-- **[Parameter Optimization](Parameter-Optimization)** - Find best settings
-- **[Walk-Forward Analysis](Walk-Forward-Analysis)** - Robust validation
-- **[Stress Testing](Stress-Testing)** - Test under extreme conditions
-- **[Market Regime Analysis](Market-Regime-Analysis)** - Adapt to market changes
+### Scripts Spécialisés
+```bash
+# Entraînement rapide
+python train_from_csv.py
 
-## 🛠️ Configuration Reference
+# Entraînement complet
+python master_training.py
 
-### Settings Documentation
-- **[Config File Reference](Config-Reference)** - All configuration options
-- **[Capital Profiles](Capital-Profiles)** - Profile-based configuration
-- **[Timeframe Settings](Timeframe-Settings)** - Multi-timeframe setup
-- **[Broker Settings](Broker-Settings)** - Broker-specific configuration
+# Backtesting
+python backtester_advanced.py
 
-### Environment Setup
-- **[Development Environment](Dev-Environment)** - Setup for development
-- **[Production Environment](Prod-Environment)** - Live trading setup
-- **[Docker Deployment](Docker-Deployment)** - Containerized deployment
-- **[Cloud Deployment](Cloud-Deployment)** - AWS/GCP deployment
+# Lancement manuel
+python gold_bot.py
+```
 
-## ❓ FAQ and Troubleshooting
+## ⚙️ Configuration Essentielle
 
-### Common Issues
-- **[Installation Problems](Installation-Problems)** - Fix setup issues
-- **[Trading Issues](Trading-Issues)** - Resolve trading problems
-- **[Performance Issues](Performance-Issues)** - Optimize performance
-- **[Data Issues](Data-Issues)** - Handle data problems
+Ouvrez `config.yaml` et ajustez :
 
-### Best Practices
-- **[Security Best Practices](Security-Best-Practices)** - Keep your bot secure
-- **[Trading Best Practices](Trading-Best-Practices)** - Trade responsibly
-- **[Maintenance Guide](Maintenance-Guide)** - Keep your bot updated
-- **[Monitoring Guide](Monitoring-Guide)** - Monitor your bot's health
+```yaml
+trading:
+  mode: "demo"              # TOUJOURS commencer en demo !
+  capital_profile: "micro"  # Profil selon votre capital
 
-## 🤝 Community Resources
+# Profils disponibles :
+# "micro"  = 10-100$   (plus sûr, lots fixes)
+# "small"  = 100-500$  (lots 0.01-0.05)
+# "medium" = 500-2000$ (lots 0.01-0.20)
+# "large"  = 2000$+    (lots 0.01-1.0)
+# "scalping" = tous capitaux (trading haute fréquence)
+```
 
-### Contributing
-- **[Contributing Guide](Contributing-Guide)** - How to contribute
-- **[Code Style Guide](Code-Style-Guide)** - Coding standards
-- **[Testing Guidelines](Testing-Guidelines)** - Testing requirements
-- **[Documentation Guidelines](Documentation-Guidelines)** - Doc standards
+## 📊 Performance Attendue
 
-### Support
-- **[Getting Help](Getting-Help)** - Where to find support
-- **[Community Guidelines](Community-Guidelines)** - Community rules
-- **[Bug Reports](Bug-Reports)** - How to report bugs
-- **[Feature Requests](Feature-Requests)** - Request new features
+| Mode | Win Rate | ROI Mensuel | Max Drawdown | Trades/Jour |
+|------|----------|-------------|--------------|-------------|
+| **Standard H1/H4** | 55-65% | 5-15% | <15% | 5-15 |
+| **Scalping M5/M15** | 60-70% | 8-20% | <10% | 10-50 |
+| **IA Avancée** | 65-75% | 8-20% | <12% | 8-25 |
 
-## 📈 Success Stories
+## 🛡️ Sécurité & Bonnes Pratiques
 
-### Case Studies
-- **[Micro Account Success](Micro-Account-Success)** - $100 to $500 journey
-- **[Medium Account Growth](Medium-Account-Growth)** - $1000 account performance
-- **[Professional Setup](Professional-Setup)** - Large account management
+### Règles d'Or
+- ✅ **TOUJOURS tester en DEMO d'abord**
+- ✅ **Ne risquer que ce que vous pouvez perdre**
+- ✅ **Commencer petit** (profil micro)
+- ✅ **Surveiller régulièrement** les performances
+- ✅ **Avoir un plan d'arrêt** (daily loss limits)
 
-### Community Contributions
-- **[User Modifications](User-Modifications)** - Community improvements
-- **[Strategy Variations](Strategy-Variations)** - Alternative approaches
-- **[Integration Examples](Integration-Examples)** - Real-world integrations
+### Protection Multi-Niveau
+- **Limite de Perte Journalière** : Arrêt automatique
+- **Exposition Maximale** : Contrôle du risque total
+- **Filtrage des Signaux** : Seulement haute confiance
+- **Détection News** : Évitement événements majeurs
 
-## 🔗 External Resources
+## 🔧 Dépannage
 
-### Learning Materials
-- **[Trading Education](Trading-Education)** - Learn trading fundamentals
-- **[Machine Learning Resources](ML-Resources)** - Learn about ML in trading
-- **[Python Resources](Python-Resources)** - Improve your Python skills
-- **[Financial Markets](Financial-Markets)** - Understand markets
+### Problèmes Courants
+- **"Python not found"** → Réinstaller Python avec "Add to PATH"
+- **"MT5 connection failed"** → Ouvrir MT5 et se connecter
+- **"No trading signals"** → Attendre ou baisser `min_confidence`
+- **"Model accuracy low"** → Réentraîner avec plus de données
 
-### Tools and Libraries
-- **[Recommended Tools](Recommended-Tools)** - Useful trading tools
-- **[Alternative Libraries](Alternative-Libraries)** - Other ML libraries
-- **[Data Providers](Data-Providers)** - Market data sources
-- **[Broker Comparison](Broker-Comparison)** - Choose the right broker
+### Ressources d'Aide
+- 📖 **Documentation Complète** : [README.md](../README.md)
+- 🐛 **Signaler un Bug** : [GitHub Issues](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues)
+- ❓ **Questions** : [Discussions](https://github.com/mtanatinnyonja/GOLD_TradingBot/discussions)
+
+## 📈 Amélioration Continue
+
+Le bot apprend automatiquement de ses expériences :
+- **Apprentissage des Échecs** : Analyse des trades perdants
+- **Adaptation Broker** : Optimisation pour votre courtier
+- **Réentraînement** : Mise à jour des modèles avec nouvelles données
+- **Auto-Amélioration** : Performance qui s'améliore avec le temps
 
 ---
 
-## 📞 Need Help?
+## 🤝 Contribution
 
-- 🐛 **Bug Reports**: [Create an issue](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues/new?template=bug_report.md)
-- 💡 **Feature Requests**: [Request a feature](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues/new?template=feature_request.md)
-- ❓ **Questions**: [Ask a question](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues/new?template=question.md)
-- 📚 **Documentation**: [Report doc issues](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues/new?template=documentation.md)
+Les contributions sont les bienvenues !
+- Fork le projet
+- Créer une branche pour votre feature
+- Commiter vos changements
+- Ouvrir une Pull Request
+
+## 📞 Support
+
+- 🐛 **Issues** : [GitHub Issues](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues)
+- 📚 **Documentation** : Cette section docs/
+- 💬 **Discussions** : [GitHub Discussions](https://github.com/mtanatinnyonja/GOLD_TradingBot/discussions)
 
 ---
 
-*This documentation is constantly updated. Bookmark this page and check back regularly for new content!*
+**⭐ Si cette documentation vous aide, n'hésitez pas à donner une étoile au projet !**
+
+---
+
+*Développé avec ❤️ par @mtanatinnyonja*

@@ -103,51 +103,66 @@ Appuyez sur `Ctrl+C` dans la fenêtre du bot.
 ## 📁 Structure Révolutionnaire
 
 ```
-START_BOT.bat          ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
+START_BOT.bat                    ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
+training.log                     ← Log des entraînements
 │
-├─ gold_bot.py         ← Bot principal unifié avec auto-apprentissage
-├─ config.yaml         ← Configuration complète (tous profils)
-├─ requirements.txt    ← Dépendances Python
+├─ gold_bot.py                   ← Bot principal unifié avec auto-apprentissage
+├─ config.yaml                   ← Configuration complète (tous profils)
+├─ requirements.txt              ← Dépendances Python
+├─ LICENSE                       ← Licence MIT
+├─ README.md                     ← Cette documentation
 │
 ├─ 🧠 INTELLIGENCE ARTIFICIELLE/
-│  ├─ advanced_ml_model.py       ← Machine Learning principal
+│  ├─ advanced_ai_model.py       ← IA LSTM avancée (✅ ACTIVÉ - TensorFlow 2.20.0)
+│  ├─ advanced_ml_model.py       ← Machine Learning ensemble principal
 │  ├─ failure_analyzer.py        ← 🧠 Apprentissage des échecs (NOUVEAU)
 │  ├─ scalping_strategy.py       ← ⚡ Mode scalping M5/M15 (NOUVEAU)
-│  └─ advanced_ai_model.py       ← IA LSTM avancée (✅ ACTIVÉ - TensorFlow 2.20.0)
+│  ├─ market_intelligence.py     ← Corrélations DXY/Oil/VIX
+│  └─ tensorflow_guide.py        ← Guide TensorFlow
 │
 ├─ 🔧 CORE COMPONENTS/
-│  ├─ technical_indicators.py    ← 40+ indicateurs + scalping
-│  ├─ mt5_connector.py          ← Interface MetaTrader 5
-│  ├─ news_detector.py          ← Détection news + protection API
-│  └─ advanced_risk_manager.py   ← Gestion risque avancée
+│  ├─ technical_indicators.py    ← 40+ indicateurs techniques + scalping
+│  ├─ mt5_connector.py           ← Interface MetaTrader 5
+│  ├─ news_detector.py           ← Détection news + protection API
+│  ├─ advanced_risk_manager.py   ← Gestion risque avancée (Kelly Criterion)
+│  └─ download_mt5_data.py       ← Téléchargement données MT5
 │
 ├─ 📊 TRAINING & ANALYSIS/
-│  ├─ train_from_csv.py         ← Entraînement rapide (5 min)
-│  ├─ master_training.py        ← Entraînement complet (30 min)
-│  ├─ quick_retrain.py          ← Réentraînement rapide
-│  └─ backtester_advanced.py    ← Backtesting complet
+│  ├─ train_from_csv.py          ← Entraînement rapide depuis CSV (5 min)
+│  ├─ master_training.py         ← Pipeline d'entraînement complet (30 min)
+│  ├─ quick_retrain.py           ← Réentraînement rapide
+│  ├─ backtester_advanced.py     ← Backtesting complet avec walk-forward
+│  └─ optimize_strategy.py       ← Optimisation des paramètres
 │
 ├─ 📁 DATA & MODELS/
 │  ├─ data/
-│  │  ├─ gold_2024-01-01_to_2025-11-10.csv  ← Données XAUUSD
-│  │  └─ sample_gold.csv                      ← Données test
+│  │  └─ gold_history_20251110_210830.csv  ← Données XAUUSD historiques
 │  │
 │  ├─ models/
-│  │  ├─ model_advanced_latest.pkl   ← Modèle ML principal
-│  │  ├─ features_advanced.txt       ← Features utilisées
-│  │  └─ metrics_*.txt              ← Performance modèles
+│  │  ├─ model_advanced_latest.pkl         ← Modèle ML principal (dernier)
+│  │  ├─ model_advanced_20251110_211005.pkl ← Modèle ML sauvegardé
+│  │  ├─ model_advanced_20251110_211143.pkl ← Modèle ML sauvegardé
+│  │  ├─ scaler_advanced_latest.pkl        ← Scaler pour normalisation
+│  │  ├─ scaler_advanced_20251110_211005.pkl ← Scaler sauvegardé
+│  │  ├─ scaler_advanced_20251110_211143.pkl ← Scaler sauvegardé
+│  │  ├─ features.txt                      ← Features utilisées (version simple)
+│  │  ├─ features_advanced.txt             ← Features utilisées (version avancée)
+│  │  ├─ metrics_advanced_*.txt            ← Métriques de performance
 │  │
 │  └─ logs/
-│     ├─ trading_bot.log           ← Logs de trading
-│     └─ trading_failures.json     ← 🧠 Base apprentissage échecs
+│     ├─ gold_bot.log             ← Logs détaillés du bot
+│     └─ trading_failures.json    ← 🧠 Base apprentissage échecs
+│
+├─ 🐍 ENVIRONNEMENT/
+│  └─ goldenv/                    ← Environnement virtuel Python
 │
 └─ 📚 DOCUMENTATION/
    └─ docs/                       ← Guides complets
       ├─ Home.md                  ← Documentation principale
-      ├─ Installation-Guide.md    ← Guide installation
-      ├─ ML-Engine.md             ← Moteur IA
+      ├─ Installation-Guide.md    ← Guide installation détaillé
+      ├─ ML-Engine.md             ← Moteur IA technique
       ├─ Quick-Start-Guide.md     ← Démarrage rapide
-      └─ Risk-Management.md       ← Gestion risques
+      └─ Risk-Management.md       ← Gestion des risques
 ```
 
 ---
@@ -379,35 +394,46 @@ Le diagnostic est intégré dans `START_BOT.bat` (option 3).
 
 ## 🔧 Dépendances
 
-### 📦 **Core Requirements**
+### 📦 **Core Requirements (OBLIGATOIRE)**
 ```txt
-pandas>=2.0.0          # Analyse de données
-numpy>=1.21.0          # Calculs numériques
-scikit-learn>=1.3.0    # Machine Learning ensemble
-xgboost>=1.7.0         # Gradient boosting avancé
-MetaTrader5>=5.0.0     # Interface trading MT5
-ta>=0.10.0             # Indicateurs techniques
-pyyaml>=6.0.0          # Configuration YAML
-colorlog>=6.7.0        # Logs colorés
+numpy>=1.24.0              # Calculs numériques
+pandas>=2.0.0              # Analyse de données
+scikit-learn>=1.3.0        # Machine Learning ensemble
+joblib>=1.3.0              # Sérialisation modèles
+MetaTrader5>=5.0.45        # Interface MT5
+ta>=0.11.0                 # Indicateurs techniques
+requests>=2.31.0           # API news économiques
+pyyaml>=6.0                # Configuration YAML
+colorlog>=6.7.0            # Logs colorés
+pytz>=2023.3               # Gestion timezone
+python-dateutil>=2.8.0     # Utilitaires dates
+scipy>=1.11.0              # Mathématiques
 ```
 
-### 🧠 **IA Avancée (✅ INSTALLÉ)**
+### 🧠 **IA Avancée (RECOMMANDÉ)**
+```txt
+xgboost>=1.7.0             # Gradient boosting avancé
+lightgbm>=4.0.0            # Alternative boosting
+optuna>=3.0.0              # Optimisation hyperparamètres
+```
+
+### 🎨 **Visualisation (OPTIONNEL)**
+```txt
+plotly>=5.16.0             # Graphiques interactifs
+dash>=2.13.0               # Dashboard web
+dash-bootstrap-components>=1.4.0  # UI moderne
+```
+
+### 🧠 **Deep Learning LSTM (OPTIONNEL)**
 ```bash
-# IA LSTM activée avec TensorFlow 2.20.0 :
-✅ tensorflow>=2.20.0
-✅ keras>=3.12.0
+# Installation séparée recommandée pour TensorFlow :
+pip install tensorflow  # Version CPU
+# ou
+pip install tensorflow-gpu  # Version GPU (NVIDIA)
 
-# Configuration activée dans config.yaml :
-advanced_ai:
-  enabled: true
-```
-
-### 📊 **Outils Additionnels (Optionnel)**
-```txt
-plotly>=5.0.0         # Dashboard interactif  
-dash>=2.0.0           # Interface web
-requests>=2.28.0      # API news économiques
-beautifulsoup4>=4.11  # Parsing données web
+# Dans requirements.txt : décommenter les lignes TensorFlow si souhaité
+# tensorflow>=2.13.0
+# keras>=2.13.0
 ```
 
 ---
@@ -457,78 +483,107 @@ Les contributions sont les bienvenues !
 
 ### Réentraîner le modèle
 
+Le bot peut être réentraîné automatiquement ou manuellement :
+
+**Réentraînement Rapide (5-10 minutes) :**
 ```bash
-maintenance.bat
+python train_from_csv.py
 ```
 
-### Installation automatique
-```batch
-# 1. Cloner le dépôt
-git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
-cd GOLD_TradingBot
-
-# 2. Installation des dépendances
-install_dependencies.bat
-
-# 3. Entraîner le modèle
-start_training.bat
-# Choisir option 3 (Pipeline complet)
-
-# 4. Lancer le bot
-run_bot.bat
+**Réentraînement Complet (30 minutes) :**
+```bash
+python master_training.py
 ```
+
+**Réentraînement Intelligent :**
+```bash
+python quick_retrain.py
+```
+
+### Utilisation Simplifiée
+
+**Démarrage Unique :**
+- Double-cliquez sur `START_BOT.bat`
+- Le bot vérifie automatiquement les modèles et propose de les entraîner si nécessaire
+
+**Avec vos propres données :**
+1. Placez vos données CSV dans le dossier `data/`
+2. Lancez `START_BOT.bat`
+3. Choisissez l'option d'entraînement avec vos données
 
 ## 📁 Architecture du Système
 
 ```
 GOLD_TradingBot/
 ├── 🐍 Code Principal/
-│   ├── gold_trading_bot.py           # Bot principal
+│   ├── gold_bot.py                   # Bot principal unifié
 │   ├── advanced_ml_model.py          # Modèle ML ensemble
-│   ├── advanced_risk_management.py   # Gestion du risque
-│   ├── technical_indicators.py       # 50+ indicateurs
-│   ├── news_detector.py             # Détection news économiques
-│   ├── mt5_connector.py             # Interface MetaTrader
-│   ├── backtester_advanced.py       # Backtesting avancé
-│   ├── train_from_csv.py            # Import données CSV
-│   ├── optimize_strategy.py         # Optimisation paramètres
-│   └── master_training.py           # Pipeline principal
+│   ├── advanced_risk_manager.py      # Gestion du risque avancée
+│   ├── technical_indicators.py       # 40+ indicateurs techniques
+│   ├── news_detector.py              # Détection news économiques
+│   ├── mt5_connector.py              # Interface MetaTrader 5
+│   ├── backtester_advanced.py        # Backtesting avancé
+│   ├── train_from_csv.py             # Entraînement depuis CSV
+│   ├── optimize_strategy.py          # Optimisation paramètres
+│   ├── master_training.py            # Pipeline d'entraînement principal
+│   ├── failure_analyzer.py           # Apprentissage des échecs
+│   ├── scalping_strategy.py          # Stratégie scalping M5/M15
+│   ├── advanced_ai_model.py          # IA LSTM TensorFlow
+│   ├── market_intelligence.py        # Corrélations marchés
+│   ├── download_mt5_data.py          # Téléchargement données MT5
+│   └── tensorflow_guide.py           # Guide TensorFlow
 │
 ├── 🖥️ Interface Utilisateur/
-│   ├── install_dependencies.bat     # Installation automatique
-│   ├── start_training.bat          # Menu principal
-│   └── run_bot.bat                 # Lancement bot
+│   └── START_BOT.bat                 # POINT D'ENTRÉE UNIQUE
 │
 ├── ⚙️ Configuration/
-│   ├── config.yaml                 # Configuration centrale
-│   └── requirements.txt            # Dépendances Python
+│   ├── config.yaml                   # Configuration centrale
+│   └── requirements.txt              # Dépendances Python
 │
 ├── 📚 Documentation/
-│   ├── GUIDE_COMPLET.md            # Manuel technique
-│   ├── LISEZ_MOI.txt              # Guide utilisateur
-│   └── EXPORT_DONNEES.txt         # Guide export MT5
+│   ├── README.md                     # Documentation principale
+│   ├── docs/Home.md                  # Accueil documentation
+│   ├── docs/Installation-Guide.md    # Guide installation
+│   ├── docs/ML-Engine.md             # Moteur IA technique
+│   ├── docs/Quick-Start-Guide.md     # Démarrage rapide
+│   └── docs/Risk-Management.md       # Gestion risques
 │
 └── 📁 Dossiers/
-    ├── data/                       # Données historiques
-    ├── models/                     # Modèles ML entraînés
-    └── logs/                       # Historique des trades
+    ├── data/                         # Données historiques XAUUSD
+    ├── models/                       # Modèles ML entraînés + scalers
+    ├── logs/                         # Historique trades + échecs
+    ├── goldenv/                      # Environnement virtuel Python
+    └── __pycache__/                  # Cache Python
 ```
 
 ## 🎯 Utilisation
 
-### Option 1 : Démarrage Express
+### Démarrage Express (RECOMMANDÉ)
 ```batch
-start_training.bat
-# Choisir option 3 → Pipeline complet
-# Utiliser les données d'exemple
+# Double-cliquez simplement sur START_BOT.bat
+# Le bot gère tout automatiquement !
 ```
 
-### Option 2 : Avec vos données
+### Avec vos données personnalisées
 ```batch
-# 1. Exporter XAUUSD H1 depuis MT5
-# 2. Sauvegarder dans data/your_data.csv
-# 3. Lancer start_training.bat option 3
-# 4. Entrer le chemin de votre fichier
+# 1. Placez votre fichier CSV dans data/your_data.csv
+# 2. Lancez START_BOT.bat
+# 3. Choisissez l'option d'import de données
+```
+
+### Scripts Python Individuels
+```bash
+# Entraînement rapide
+python train_from_csv.py
+
+# Entraînement complet
+python master_training.py
+
+# Backtesting
+python backtester_advanced.py
+
+# Lancement du bot
+python gold_bot.py
 ```
 
 ## 📊 Configuration des Profils de Capital
@@ -623,9 +678,11 @@ API en temps réel avec Forex Factory.
 
 ## 📚 Documentation
 
-- **[GUIDE_COMPLET.md](GUIDE_COMPLET.md)** - Manuel technique détaillé
-- **[LISEZ_MOI.txt](LISEZ_MOI.txt)** - Guide utilisateur rapide
-- **[EXPORT_DONNEES.txt](EXPORT_DONNEES.txt)** - Export depuis MT5
+- **[docs/Home.md](docs/Home.md)** - Accueil et vue d'ensemble
+- **[docs/Installation-Guide.md](docs/Installation-Guide.md)** - Guide d'installation détaillé
+- **[docs/ML-Engine.md](docs/ML-Engine.md)** - Documentation technique du moteur IA
+- **[docs/Quick-Start-Guide.md](docs/Quick-Start-Guide.md)** - Guide de démarrage rapide
+- **[docs/Risk-Management.md](docs/Risk-Management.md)** - Gestion avancée des risques
 
 ## 🔧 Dépendances
 

@@ -30,14 +30,14 @@ cd GOLD_TradingBot
 
 ### Install Dependencies
 ```bash
-# Double-click this file in Explorer:
-install_dependencies.bat
+# Open terminal in project folder
+cd C:\GOLD_TradingBot
 
-# OR run in terminal:
+# Install all packages
 pip install -r requirements.txt
 ```
 
-**✅ Checkpoint**: You should see "✅ Installation completed successfully!"
+**✅ Checkpoint**: No error messages during installation.
 
 ---
 
@@ -65,12 +65,11 @@ trading:
 
 ### Quick Training with Sample Data
 ```bash
-# Double-click this file:
-start_training.bat
+# Run the training script
+python train_from_csv.py
 
-# Then choose:
-# 3 → Full Pipeline (recommended)
-# Press Enter to use sample data
+# OR for complete training
+python master_training.py
 ```
 
 **What happens:**
@@ -119,11 +118,11 @@ Look for these key metrics:
 
 ### Launch the Bot
 ```bash
-# Double-click:
-run_bot.bat
+# Double-click the main launcher:
+START_BOT.bat
 
-# OR manual:
-python gold_trading_bot.py
+# OR run directly:
+python gold_bot.py
 ```
 
 **What you'll see:**
@@ -252,4 +251,4 @@ After following this guide, you should achieve:
 
 ---
 
-*Next: Read the [Complete Guide](GUIDE_COMPLET.md) to master advanced features!*
+**Next: Read the [Complete Guide](Installation-Guide.md) to master advanced features!*

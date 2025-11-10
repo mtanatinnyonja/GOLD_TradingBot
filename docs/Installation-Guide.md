@@ -32,51 +32,30 @@ git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
 cd GOLD_TradingBot
 ```
 
-### Step 2: Run Auto-Installer
+### Step 2: Install Dependencies
 ```bash
-# Double-click this file in Explorer:
-install_dependencies.bat
+# Open Command Prompt or PowerShell in the project folder
+cd C:\GOLD_TradingBot
 
-# This will automatically:
-# ✅ Check Python installation
-# ✅ Create virtual environment  
-# ✅ Install all required packages
-# ✅ Create necessary folders
-# ✅ Verify installation
+# Install all required packages
+pip install -r requirements.txt
 ```
 
 **Expected Output:**
 ```
-🚀 GOLD Trading Bot - Installation
-==================================
-✅ Python 3.9.7 detected
-✅ Creating virtual environment...
-✅ Installing dependencies...
-✅ Creating folders: data/, models/, logs/
-✅ Installation completed successfully!
-
-Press any key to continue...
+Collecting numpy>=1.24.0
+...
+Successfully installed numpy pandas scikit-learn...
 ```
 
 ### Step 3: Verify Installation
 ```bash
-# Double-click:
-start_training.bat
+# Test Python packages
+python -c "import pandas, numpy, sklearn, xgboost, MetaTrader5; print('✅ All packages installed!')"
 
-# You should see the main menu:
-=======================================
-🚀 GOLD TRADING BOT - MENU PRINCIPAL
-=======================================
-1️⃣  Créer données d'exemple
-2️⃣  Entraîner depuis CSV
-3️⃣  Pipeline complet ⭐
-4️⃣  Lancer le bot
-5️⃣  Optimiser paramètres
-6️⃣  Installer dépendances
-0️⃣  Quitter
+# You should see:
+# ✅ All packages installed!
 ```
-
-**✅ Success!** If you see this menu, installation is complete.
 
 ---
 
@@ -213,11 +192,11 @@ strategy:
 
 ### Step 1: Train Your First Model
 ```bash
-# Double-click:
-start_training.bat
+# Use the quick training script
+python train_from_csv.py
 
-# Choose option 3: Pipeline complet ⭐
-# Press Enter to use sample data
+# OR for complete pipeline
+python master_training.py
 ```
 
 **Expected Process:**
@@ -235,8 +214,11 @@ start_training.bat
 
 ### Step 2: Start Demo Trading
 ```bash
-# Double-click:
-run_bot.bat
+# Double-click the main launcher:
+START_BOT.bat
+
+# OR run directly:
+python gold_bot.py
 ```
 
 **Expected Output:**
