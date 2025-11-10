@@ -25,18 +25,18 @@ trading:
 # PROFILS DE CAPITAL - Paramètres adaptés selon votre budget
 # ═══════════════════════════════════════════════════════════════
 
-# PROFIL MICRO (10-100 USD) - Pour débuter avec très peu
+# PROFIL MICRO (10-100 USD) - Adapté pour 10-15 trades/jour
 capital_profiles:
   micro:
-    risk_per_trade_percent: 2.0  # 2% (plus agressif car petit capital)
-    max_daily_trades: 5  # Maximum 5 trades/jour
-    max_daily_loss_percent: 10.0  # Arrêt si perte > 10%
+    risk_per_trade_percent: 1.0  # 🔄 RÉDUIT: 1% (plus de trades possibles)
+    max_daily_trades: 15  # 🔄 AUGMENTÉ: 15 trades/jour maximum
+    max_daily_loss_percent: 8.0  # 🔄 AJUSTÉ: 8% (plus permissif)
     
-    # TP/SL adaptés (plus petits objectifs)
-    take_profit_pips: 50  # 5 USD pour 0.01 lot
-    stop_loss_pips: 30  # 3 USD pour 0.01 lot
+    # TP/SL adaptés (plus petits objectifs pour plus de fréquence)
+    take_profit_pips: 30  # 🔄 RÉDUIT: 3 USD pour 0.01 lot (plus de trades)
+    stop_loss_pips: 20  # 🔄 RÉDUIT: 2 USD pour 0.01 lot (plus de trades)
     trailing_stop: false  # Désactivé pour micro capital
-    trailing_stop_pips: 20
+    trailing_stop_pips: 15
     
     # Taille fixe pour micro capital
     min_lots: 0.01  # 0.01 lot = 1 oz GOLD
@@ -189,12 +189,12 @@ indicators:
   atr_period: 14
   atr_multiplier: 2.0  # Pour ajuster le SL dynamiquement
   
-# Modèle Machine Learning (optimisé pour GOLD - BON COMPROMIS)
+# Modèle Machine Learning (optimisé pour GOLD - MODE ACTIF)
 model:
   type: "random_forest"  # "random_forest", "xgboost"
   lookback_candles: 20  # Réduit pour avoir plus de données utilisables
   retrain_every_days: 14  # Réentraîner toutes les 2 semaines
-  min_confidence: 0.60  # � AJUSTÉ: 60% pour plus de trades (mais toujours fiable)
+  min_confidence: 0.50  # 🔄 RÉDUIT: 50% pour beaucoup plus de trades
   
   # Features spécifiques à GOLD
   use_dxy_correlation: true  # Corrélation avec Dollar Index
@@ -216,9 +216,9 @@ advanced_ai:
   batch_size: 32  # Taille des lots
   validation_split: 0.2  # 20% validation
   
-  # Poids dans décision finale - BON COMPROMIS
-  lstm_weight: 0.4  # � AJUSTÉ: 40% IA + 60% ML (accord souhaité mais pas obligatoire)
-  ensemble_min_confidence: 0.65  # � AJUSTÉ: 65% minimum (plus de trades)
+  # Poids dans décision finale - MODE ACTIF
+  lstm_weight: 0.3  # 🔄 RÉDUIT: 30% IA + 70% ML (plus permissif)
+  ensemble_min_confidence: 0.55  # 🔄 RÉDUIT: 55% minimum (plus de trades)
 
 # Réentraînement automatique du modèle ML
 auto_retraining:

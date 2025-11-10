@@ -378,16 +378,14 @@ class GoldTradingBot:
             if confidence_ml < min_confidence:
                 return None
 
-            # � FILTRES VOLATILITÉ ajustés (moins stricts)
+            # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF)
             atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
             atr_mean = df_with_indicators['atr'].tail(20).mean() if 'atr' in df_with_indicators.columns else 2.0
 
-            if atr > atr_mean * 2.0:  # 🔄 Seuil moins strict
-                logger.info(f"   ⚠️ Trop volatil (ATR: {atr:.2f} > {atr_mean*2.0:.2f}) → Signal rejeté")
+            if atr > atr_mean * 2.5:  # 🔄 Seuil plus permissif
+                logger.info(f"   ⚠️ Trop volatil (ATR: {atr:.2f} > {atr_mean*2.5:.2f}) → Signal rejeté")
                 return None
-            elif atr < atr_mean * 0.3:  # 🔄 Seuil moins strict
-                logger.info(f"   ⚠️ Marché trop calme (ATR: {atr:.2f} < {atr_mean*0.3:.2f}) → Signal rejeté")
-                return None
+            # Supprimé le filtre "trop calme" pour plus de trades
 
             bid, ask = self.mt5.get_current_price()
 
@@ -776,13 +774,13 @@ class GoldTradingBot:
                     last_market_analysis_time = now
                     self.market_intel.print_market_analysis()
 
-                # Analyse trading toutes les 10 min (COMPROMIS)
-                if last_analysis_time is None or (now - last_analysis_time).seconds >= 600:
+                # Analyse trading toutes les 5 min (MODE ACTIF)
+                if last_analysis_time is None or (now - last_analysis_time).seconds >= 300:
                     last_analysis_time = now
 
                     signal = self.analyze_market()
 
-                    if signal and len(self.open_positions) < 2:  # � AJUSTÉ: Max 2 positions (plus de trades)
+                    if signal and len(self.open_positions) < 3:  # 🔄 AUGMENTÉ: Max 3 positions (plus actif)
                         logger.info("🔍 Analyse GOLD...")
                         self.open_position(signal)
                     # Pas de log quand pas de signal - silence en arrière-plan
