@@ -18,6 +18,7 @@ trading:
   # "small"   : 100-500 USD  (petits comptes)
   # "medium"  : 500-2000 USD (comptes moyens)
   # "large"   : 2000+ USD    (comptes importants)
+  # "scalping": Trading rapide M5/M15 (tous capitaux)
   capital_profile: "micro"  # ← CHANGEZ ICI selon votre capital, "deriv" pour VIX
   
 # ═══════════════════════════════════════════════════════════════
@@ -91,12 +92,34 @@ capital_profiles:
     use_fixed_lot: false
     fixed_lot_size: 0.01
 
+  # PROFIL SCALPING - Trading rapide M5/M15
+  scalping:
+    risk_per_trade_percent: 1.5  # 1.5% par trade (plus fréquent)
+    max_daily_trades: 50  # Beaucoup de trades courts
+    max_daily_loss_percent: 8.0  # Arrêt si perte > 8%
+    
+    # TP/SL très serrés pour scalping
+    take_profit_pips: 15  # 1.5 USD pour 0.01 lot (objectif rapide)
+    stop_loss_pips: 8   # 0.8 USD pour 0.01 lot (SL serré)
+    trailing_stop: true
+    trailing_stop_pips: 5  # Trailing très serré
+    
+    # Taille adaptative
+    min_lots: 0.01
+    max_lots: 0.10  # Max 0.10 lot pour scalping
+    use_fixed_lot: false  # Calcul auto selon capital
+    fixed_lot_size: 0.01
+
 # Paramètres de trading (chargés selon le profil choisi)
 strategy:
   # Ces valeurs seront écrasées par le profil sélectionné
-  timeframe: "H1"  # Timeframe principal (M15, M30, H1, H4)
+  timeframe: "H1"  # Timeframe principal (M1, M5, M15, M30, H1, H4)
   confirmation_timeframe: "M30"  # Confirmation
   trend_timeframe: "H4"  # Détection tendance
+  
+  # Mode scalping (si profil = "scalping")
+  scalping_timeframe: "M5"  # M5 pour scalping rapide
+  scalping_confirmation: "M15"  # M15 pour confirmation scalping
   
   # Gestion du risque (écrasé par le profil)
   risk_per_trade_percent: 1.0
@@ -177,6 +200,25 @@ model:
   use_dxy_correlation: true  # Corrélation avec Dollar Index
   use_oil_correlation: true  # Corrélation avec le pétrole
   use_vix_correlation: true  # Corrélation avec la volatilité
+
+# IA LSTM Avancée (Optionnel - nécessite TensorFlow)
+advanced_ai:
+  enabled: false  # true = Activer IA LSTM (nécessite: pip install tensorflow)
+  
+  # Configuration LSTM
+  lstm_sequence_length: 60  # 60 bougies pour prédiction
+  lstm_layers: [128, 64, 32]  # Architecture réseau
+  dropout_rate: 0.3  # Prévention overfitting
+  learning_rate: 0.001  # Vitesse apprentissage
+  
+  # Entraînement
+  epochs: 100  # Nombre d'époques
+  batch_size: 32  # Taille des lots
+  validation_split: 0.2  # 20% validation
+  
+  # Poids dans décision finale
+  lstm_weight: 0.3  # 30% IA LSTM + 70% ML classique
+  ensemble_min_confidence: 0.6  # Confiance minimum ensemble
   
 # Backtesting (adapté pour GOLD)
 backtest:

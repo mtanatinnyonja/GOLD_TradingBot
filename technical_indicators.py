@@ -16,14 +16,14 @@ logger = logging.getLogger(__name__)
 class TechnicalIndicators:
     """Classe pour calculer tous les indicateurs techniques"""
     
-    def __init__(self, config):
+    def __init__(self, config=None):
         """
         Initialisation avec la configuration
         
         Args:
-            config: Dictionnaire de configuration des indicateurs
+            config: Dictionnaire de configuration des indicateurs (optionnel)
         """
-        self.config = config
+        self.config = config or {}
     
     def add_all_indicators(self, df):
         """
@@ -405,6 +405,106 @@ class TechnicalIndicators:
             return -1  # PUT
         else:
             return 0  # Neutre
+
+
+    def add_scalping_indicators(self, df):
+        """
+        Ajouter des indicateurs spécialisés pour scalping
+        
+        Args:
+            df: DataFrame avec OHLCV
+            
+        Returns:
+            DataFrame avec indicateurs scalping
+        """
+        if len(df) < 20:
+            logger.warning("Pas assez de données pour indicateurs scalping")
+            return df.copy()
+        
+        df_scalping = df.copy()
+        
+        try:
+            # EMAs rapides pour scalping
+            df_scalping['ema_5'] = df_scalping['close'].ewm(span=5).mean()
+            df_scalping['ema_8'] = df_scalping['close'].ewm(span=8).mean()
+            df_scalping['ema_13'] = df_scalping['close'].ewm(span=13).mean()
+            df_scalping['ema_21'] = df_scalping['close'].ewm(span=21).mean()
+            
+            # MACD rapide (5, 13, 5)
+            macd_fast = MACD(close=df_scalping['close'], window_slow=13, window_fast=5, window_sign=5)
+            df_scalping['macd_fast'] = macd_fast.macd()
+            df_scalping['macd_fast_signal'] = macd_fast.macd_signal()
+            df_scalping['macd_fast_histogram'] = macd_fast.macd_diff()
+            
+            # RSI rapide (7 périodes)
+            rsi_fast = RSIIndicator(close=df_scalping['close'], window=7)
+            df_scalping['rsi_fast'] = rsi_fast.rsi()
+            
+            # Stochastic %K et %D
+            df_scalping['stoch_k'] = self._stochastic_k(df_scalping, 14)
+            df_scalping['stoch_d'] = df_scalping['stoch_k'].rolling(3).mean()
+            
+            # Williams %R
+            df_scalping['williams_r'] = self._williams_r(df_scalping, 14)
+            
+            # Price Action (chandelier patterns)
+            df_scalping['doji'] = self._is_doji(df_scalping)
+            df_scalping['hammer'] = self._is_hammer(df_scalping)
+            df_scalping['shooting_star'] = self._is_shooting_star(df_scalping)
+            
+            # Momentum velocity
+            df_scalping['momentum_5'] = df_scalping['close'].pct_change(5) * 100
+            df_scalping['momentum_10'] = df_scalping['close'].pct_change(10) * 100
+            
+            # Support/Resistance dynamique
+            df_scalping['support'] = df_scalping['low'].rolling(20).min()
+            df_scalping['resistance'] = df_scalping['high'].rolling(20).max()
+            
+            logger.debug("✅ Indicateurs scalping ajoutés")
+            return df_scalping
+            
+        except Exception as e:
+            logger.error(f"❌ Erreur indicateurs scalping : {e}")
+            return df.copy()
+    
+    def _stochastic_k(self, df, period):
+        """Calcul Stochastic %K"""
+        lowest_low = df['low'].rolling(period).min()
+        highest_high = df['high'].rolling(period).max()
+        k_percent = 100 * (df['close'] - lowest_low) / (highest_high - lowest_low)
+        return k_percent.fillna(50)
+    
+    def _williams_r(self, df, period):
+        """Calcul Williams %R"""
+        highest_high = df['high'].rolling(period).max()
+        lowest_low = df['low'].rolling(period).min()
+        wr = -100 * (highest_high - df['close']) / (highest_high - lowest_low)
+        return wr.fillna(-50)
+    
+    def _is_doji(self, df):
+        """Détection chandelier Doji"""
+        body_size = abs(df['close'] - df['open'])
+        candle_range = df['high'] - df['low']
+        doji_threshold = candle_range * 0.1  # Corps < 10% de la range
+        return body_size < doji_threshold
+    
+    def _is_hammer(self, df):
+        """Détection chandelier Hammer"""
+        body_size = abs(df['close'] - df['open'])
+        lower_shadow = np.where(df['close'] > df['open'], df['open'] - df['low'], df['close'] - df['low'])
+        upper_shadow = np.where(df['close'] > df['open'], df['high'] - df['close'], df['high'] - df['open'])
+        
+        # Hammer: corps petit, ombre inférieure longue, ombre supérieure courte
+        return (lower_shadow > body_size * 2) & (upper_shadow < body_size * 0.5)
+    
+    def _is_shooting_star(self, df):
+        """Détection chandelier Shooting Star"""
+        body_size = abs(df['close'] - df['open'])
+        lower_shadow = np.where(df['close'] > df['open'], df['open'] - df['low'], df['close'] - df['low'])
+        upper_shadow = np.where(df['close'] > df['open'], df['high'] - df['close'], df['high'] - df['open'])
+        
+        # Shooting Star: corps petit, ombre supérieure longue, ombre inférieure courte
+        return (upper_shadow > body_size * 2) & (lower_shadow < body_size * 0.5)
 
 
 # Test du module
