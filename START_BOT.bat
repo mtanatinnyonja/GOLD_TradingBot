@@ -126,21 +126,28 @@ if exist "models\model_advanced_latest.pkl" (
         echo ======================================
         echo.
 
-        if not exist "data\sample_gold.csv" (
-            echo [ERREUR] Fichier data\sample_gold.csv introuvable
-            pause
-            exit /b 1
+        REM Rechercher le dernier fichier CSV disponible
+        for /f "delims=" %%f in ('dir /b /o-d data\*.csv 2^>nul') do (
+            set "LATEST_CSV=data\%%f"
+            goto FOUND_CSV
         )
 
-        echo Entrainement avec data\sample_gold.csv...
-        python train_from_csv.py data\sample_gold.csv
+        echo [ERREUR] Aucun fichier CSV trouve dans data\
+        echo Utilisez l'option [1] pour telecharger des donnees depuis MT5
+        pause
+        exit /b 1
+
+        :FOUND_CSV
+        echo Fichier trouve: !LATEST_CSV!
+        echo Entrainement en cours...
+        python train_from_csv.py "!LATEST_CSV!"
 
         if errorlevel 1 (
             echo [ERREUR] Entrainement echoue
             pause
             exit /b 1
         )
-        set "MODEL_TYPE=Newly trained with sample data"
+        set "MODEL_TYPE=Newly trained with existing data"
 
     ) else if "!MODEL_CHOICE!"=="3" (
         echo [INFO] Le bot fonctionnera en mode de base (sans ML)
