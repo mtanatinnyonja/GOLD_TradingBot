@@ -812,12 +812,18 @@ class GoldTradingBot:
 
                     time.sleep(30)
 
-                # Indicateur de vie toutes les 10 min (discret)
+                # Indicateur de vie toutes les 10 min (plus visible)
                 if last_heartbeat_time is None or (now - last_heartbeat_time).seconds >= 600:
                     last_heartbeat_time = now
-                    heartbeat_symbols = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-                    symbol_index = (now.minute * 6 + now.second // 10) % len(heartbeat_symbols)
-                    logger.info(f"💓 {heartbeat_symbols[symbol_index]} Bot actif | Positions: {len(self.open_positions)} | Dernière analyse: {last_analysis_time.strftime('%H:%M') if last_analysis_time else 'Jamais'}")
+                    # Animation avec plusieurs cœurs
+                    heart_frames = [
+                        "💓     ", " 💓    ", "  💓   ", "   💓  ", "    💓 ", "     💓",
+                        "    💓 ", "   💓  ", "  💓   ", " 💓    ", "💓     "
+                    ]
+                    frame_index = (now.minute * 6 + now.second // 10) % len(heart_frames)
+
+                    logger.info(f"\n{heart_frames[frame_index]} 🤖 BOT ACTIF 🤖 {heart_frames[frame_index]}")
+                    logger.info(f"📊 Positions: {len(self.open_positions)} | 📈 Dernière analyse: {last_analysis_time.strftime('%H:%M') if last_analysis_time else 'Jamais'} | ⏰ Uptime: {(now - datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)).seconds // 60}min\n")
 
                 time.sleep(10)
 
