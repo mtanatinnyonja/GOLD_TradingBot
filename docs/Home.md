@@ -19,6 +19,12 @@ Bienvenue dans la documentation complète du Bot de Trading GOLD ! Cette documen
 - **[Optimisation](https://github.com/mtanatinnyonja/GOLD_TradingBot#🔧-maintenance-optionnel)** - Améliorer les performances
 - **[Dépannage](https://github.com/mtanatinnyonja/GOLD_TradingBot#🔍-troubleshooting)** - Résoudre les problèmes courants
 
+### Pour les Administrateurs Système
+- **[Guide de Déploiement](../DEPLOYMENT_GUIDE.md)** - Trading 24/7 sur VPS
+- **[Guide Serveur Détaillé](Server-Deployment.md)** - Déploiement complet
+- **[Monitoring Serveur](../server_monitor.py)** - Surveillance et maintenance
+- **[Scripts d'Installation](../install_server.sh)** - Automatisation complète
+
 ## 🏗️ Architecture du Système
 
 ### Composants Principaux

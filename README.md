@@ -101,6 +101,180 @@ Appuyez sur `Ctrl+C` dans la fenêtre du bot.
 
 ---
 
+## 🌐 Déploiement sur Serveur (NOUVEAU)
+
+### 🚀 **Pourquoi déployer sur serveur ?**
+
+**Avantages :**
+- ✅ **Trading 24/7** sans interruption
+- ✅ **Performance stable** (pas de PC personnel)
+- ✅ **Monitoring automatique** et alertes
+- ✅ **Sécurité renforcée** (VPS isolé)
+- ✅ **Coûts faibles** (10-50€/mois)
+
+### 💰 **Options VPS Recommandées**
+
+| Fournisseur | Prix/Mois | CPU/RAM | Stockage | Recommandé pour |
+|-------------|-----------|---------|----------|-----------------|
+| **Hostinger** | 8€ | 1 CPU / 2GB | 20GB SSD | Débutants |
+| **Vultr** | 6€ | 1 CPU / 1GB | 25GB SSD | Petits comptes |
+| **Contabo** | 4€ | 4 CPU / 8GB | 200GB SSD | Performances |
+| **DigitalOcean** | 12€ | 1 CPU / 1GB | 25GB SSD | Fiable |
+
+### ⚡ **Installation Automatisée**
+
+**Sur Linux (Ubuntu/Debian) :**
+```bash
+# 1. Cloner le projet
+git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
+cd GOLD_TradingBot
+
+# 2. Lancer l'installation automatisée
+sudo ./install_server.sh
+
+# 3. Configurer MT5 manuellement (nécessaire)
+# Instructions affichées automatiquement
+```
+
+**Sur Windows VPS :**
+```powershell
+# 1. Cloner le projet
+git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
+cd GOLD_TradingBot
+
+# 2. Installation simple
+pip install -r requirements.txt
+
+# 3. Installer MT5 sur le serveur
+# 4. Configurer config.yaml
+# 5. Lancer le bot
+python gold_bot.py
+```
+
+### 🔧 **Scripts de Déploiement Inclus**
+
+- **`DEPLOYMENT_GUIDE.md`** - Guide complet de déploiement
+- **`deploy_server.sh`** - Script de déploiement Linux
+- **`install_server.sh`** - Installation automatisée complète
+- **`gold-bot.service`** - Service systemd pour Linux
+- **`gold-monitor.service`** - Service de monitoring
+- **`server_monitor.py`** - Monitoring et redémarrage automatique
+
+### 📊 **Architecture Serveur Recommandée**
+
+```
+🌐 Serveur VPS (Linux/Windows)
+├── 🔧 MT5 installé et configuré
+├── 🤖 Bot GOLD (gold_bot.py)
+├── 📊 Monitoring (server_monitor.py)
+├── 🔄 Services auto-démarrage
+├── 📝 Logs centralisés
+└── 💾 Sauvegarde automatique
+```
+
+### ⚙️ **Configuration Serveur**
+
+**Fichier `config.yaml` :**
+```yaml
+# Configuration serveur
+mt5:
+  login: 12345678        # Votre compte MT5
+  password: "motdepasse" # Mot de passe
+  server: "Broker-Server" # Serveur du broker
+
+trading:
+  mode: "real"           # "real" pour trading réel
+  capital_profile: "micro"
+
+# Monitoring serveur (NOUVEAU)
+server_monitoring:
+  enabled: true
+  check_interval_minutes: 5
+  auto_restart_on_failure: true
+  email_alerts: "votre@email.com"
+```
+
+### 🔍 **Monitoring & Maintenance**
+
+**Services Automatiques :**
+- ✅ **Redémarrage automatique** en cas de crash
+- ✅ **Monitoring CPU/RAM** toutes les 5 minutes
+- ✅ **Alertes par email** en cas de problème
+- ✅ **Logs centralisés** pour diagnostic
+- ✅ **Sauvegarde automatique** des modèles
+
+**Commandes de Gestion :**
+```bash
+# Sur Linux avec systemd
+sudo systemctl status gold-bot      # État du bot
+sudo systemctl restart gold-bot     # Redémarrage
+sudo systemctl stop gold-bot        # Arrêt
+sudo journalctl -u gold-bot -f      # Logs en temps réel
+
+# Sur Windows
+# Utiliser Task Scheduler pour redémarrage automatique
+```
+
+### ⚠️ **Prérequis Serveur**
+
+**Configuration Minimale :**
+- **OS** : Ubuntu 20.04+ / Windows Server 2019+
+- **CPU** : 1-2 cœurs (2+ recommandé)
+- **RAM** : 2GB minimum (4GB recommandé)
+- **Stockage** : 20GB SSD minimum
+- **Réseau** : Connexion stable 10Mbps+
+
+**Logiciels Nécessaires :**
+- ✅ **Python 3.8+**
+- ✅ **MetaTrader 5** installé et configuré
+- ✅ **Wine** (sur Linux seulement)
+
+### 💡 **Recommandations par Budget**
+
+**Budget 10-20€/mois :**
+- Hostinger ou Vultr (1CPU/1-2GB)
+- Parfait pour comptes micro/small
+- Monitoring basique
+
+**Budget 20-50€/mois :**
+- Contabo ou DigitalOcean (2-4CPU/4-8GB)
+- Idéal pour scalping ou comptes medium
+- Monitoring avancé + backups
+
+**Budget 50€+ :**
+- Serveur dédié Windows
+- Maximum performance
+- Multi-compte possible
+
+### 🔒 **Sécurité Serveur**
+
+**Bonnes Pratiques :**
+- ✅ **VPN obligatoire** pour l'accès SSH
+- ✅ **Firewall configuré** (UFW/iptables)
+- ✅ **Mises à jour automatiques**
+- ✅ **Comptes séparés** (bot ≠ admin)
+- ✅ **Logs sécurisés** et monitorés
+
+### 📈 **Migration depuis Local**
+
+**Étapes de Migration :**
+1. **Tester en local** → Valider que tout fonctionne
+2. **Choisir VPS** → Selon votre budget
+3. **Déployer** → Utiliser les scripts automatisés
+4. **Configurer MT5** → Compte réel sur serveur
+5. **Tester en démo** → Validation complète
+6. **Passer en réel** → Avec petits lots d'abord
+
+### 🚨 **Points Critiques**
+
+**À NE PAS OUBLIER :**
+- 🔴 **MT5 doit être installé** sur le serveur (impossible à automatiser)
+- 🔴 **Connexion internet stable** (VPS avec bon uptime)
+- 🔴 **Timezone UTC** pour cohérence
+- 🔴 **Backup régulier** des modèles et données
+
+---
+
 ## 📁 Structure Révolutionnaire
 
 ```
