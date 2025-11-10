@@ -17,6 +17,7 @@ from mt5_connector import MT5Connector
 from technical_indicators import TechnicalIndicators
 from advanced_ml_model import AdvancedTradingMLModel
 from news_detector import EconomicNewsDetector
+from failure_analyzer import TradingFailureAnalyzer
 
 # Modules avancés (optionnels)
 try:
@@ -36,6 +37,12 @@ try:
     ADVANCED_RISK_AVAILABLE = True
 except ImportError:
     ADVANCED_RISK_AVAILABLE = False
+
+try:
+    from scalping_strategy import ScalpingStrategy
+    SCALPING_AVAILABLE = True
+except ImportError:
+    SCALPING_AVAILABLE = False
 
 
 class GoldTradingBot:
@@ -63,9 +70,14 @@ class GoldTradingBot:
         else:
             self.news_detector = None
 
+        # Failure analyzer (apprentissage des échecs)
+        self.failure_analyzer = TradingFailureAnalyzer(self.config)
+        logger.info("🔍 Analyseur d'échecs activé")
+
         # === MODULES AVANCÉS (Améliorations optionnelles) ===
         self.ai_model = None
         self.market_intel = None
+        self.scalping_strategy = None
         self.risk_manager = None
         self.use_advanced_features = False
 
@@ -111,6 +123,16 @@ class GoldTradingBot:
             try:
                 self.risk_manager = AdvancedRiskManager(self.config)
                 modules_loaded.append("Kelly Criterion")
+            except Exception as e:
+                logger.debug(f"Risk Manager non disponible: {e}")
+
+        # Scalping Strategy
+        if SCALPING_AVAILABLE and self.capital_profile.get('name') == 'scalping':
+            try:
+                self.scalping_strategy = ScalpingStrategy(self.config)
+                modules_loaded.append("Scalping M5/M15")
+            except Exception as e:
+                logger.debug(f"Scalping non disponible: {e}")
             except Exception as e:
                 logger.debug(f"Risk Manager non disponible: {e}")
 
@@ -404,8 +426,22 @@ class GoldTradingBot:
         return tp_price, sl_price, tp_pips, sl_pips
 
     def open_position(self, signal):
-        """Ouvrir une position"""
+        """Ouvrir une position avec apprentissage des échecs"""
         try:
+            # Vérifier les patterns d'échec appris
+            current_price = (signal['bid'], signal['ask'])
+            trading_context = {
+                'volatility': signal.get('atr', 0),
+                'spread': signal['ask'] - signal['bid'],
+                'ml_confidence': signal['confidence'],
+                'time_of_day': datetime.now().hour
+            }
+            
+            should_avoid, avoid_reason = self.failure_analyzer.should_avoid_trading(trading_context)
+            if should_avoid:
+                logger.warning(f"🚫 Trading évité: {avoid_reason}")
+                return None
+            
             direction = "BUY" if signal['direction'] == "CALL" else "SELL"
             entry_price = signal['ask'] if direction == "BUY" else signal['bid']
 
@@ -430,13 +466,35 @@ class GoldTradingBot:
                     'lots': lot_size,
                     'entry_time': datetime.now(),
                     'entry_price': entry_price,
-                    'confidence': signal['confidence']
+                    'confidence': signal['confidence'],
+                    'signal': signal  # Sauvegarder le signal pour analyse future
                 }
 
                 self.daily_trades += 1
                 self.total_trades += 1
 
                 return ticket
+            else:
+                # APPRENTISSAGE D'ÉCHEC - Ordre rejeté
+                failure_data = {
+                    'type': 'ORDER_REJECTED',
+                    'message': 'Ordre rejeté par le broker',
+                    'price': current_price,
+                    'spread': trading_context['spread'],
+                    'volatility': trading_context.get('volatility', 0),
+                    'ml_confidence': signal['confidence'],
+                    'direction': direction,
+                    'lot_size': lot_size,
+                    'tp_pips': tp_pips,
+                    'sl_pips': sl_pips,
+                    'balance': self.mt5.get_balance(),
+                    'trades_today': self.daily_trades,
+                    'indicators': signal.get('technical_data', {}),
+                    'news': {}  # À compléter avec contexte news si disponible
+                }
+                
+                self.failure_analyzer.log_trading_failure(failure_data)
+                logger.error(f"❌ Ordre {direction} rejeté - Apprentissage activé")
 
         except Exception as e:
             logger.error(f"❌ Erreur ouverture: {e}")

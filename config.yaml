@@ -219,6 +219,30 @@ advanced_ai:
   # Poids dans décision finale
   lstm_weight: 0.3  # 30% IA LSTM + 70% ML classique
   ensemble_min_confidence: 0.6  # Confiance minimum ensemble
+
+# Apprentissage des échecs (Auto-amélioration)
+failure_learning:
+  enabled: true  # Activer l'apprentissage des échecs
+  
+  # Stockage des échecs
+  max_failures_stored: 1000  # Garder les 1000 derniers échecs
+  analysis_interval_hours: 24  # Analyser les patterns toutes les 24h
+  
+  # Seuils d'apprentissage
+  min_pattern_occurrences: 3  # Min 3 échecs pour détecter un pattern
+  pattern_confidence_threshold: 0.7  # Confiance min pour appliquer un pattern
+  
+  # Types d'échecs à surveiller
+  track_order_rejections: true  # Ordres rejetés
+  track_slippage: true  # Slippage excessif
+  track_spread_issues: true  # Problèmes de spread
+  track_volatility_spikes: true  # Pics de volatilité
+  track_news_impacts: true  # Impacts news non prévus
+  
+  # Actions automatiques
+  auto_adjust_confidence: true  # Ajuster confiance ML automatiquement
+  auto_avoid_problematic_hours: true  # Éviter heures problématiques
+  auto_adjust_spread_limits: true  # Ajuster limites de spread
   
 # Backtesting (adapté pour GOLD)
 backtest:
