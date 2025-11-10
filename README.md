@@ -30,6 +30,28 @@ Système de trading **autonome et rentable** pour l'OR (XAUUSD) utilisant :
 - MetaTrader 5 (pour trading live)
 - Windows 10/11
 
+### 1️⃣ **Démarrage Ultra-Simple**
+```bash
+# Double-cliquez sur ce fichier :
+DEMARRER.bat
+```
+
+### 2️⃣ **Menu Complet**
+```bash
+# Ou lancez le menu principal :
+bot_menu.bat
+```
+
+**Le menu principal offre 6 options :**
+- **Option 1** : 🚀 Démarrer le bot en mode DEMO
+- **Option 2** : 🤖 Entraîner le modèle ML  
+- **Option 3** : 📊 Voir les statistiques et métriques
+- **Option 4** : ⚙️ Tester la configuration système
+- **Option 5** : 📄 Consulter les logs
+- **Option 6** : ❌ Quitter
+
+**Tout est automatisé** : Le système vérifie les dépendances, installe ce qui manque, et guide l'utilisateur à chaque étape.
+
 ### Installation automatique
 ```batch
 # 1. Cloner le dépôt
