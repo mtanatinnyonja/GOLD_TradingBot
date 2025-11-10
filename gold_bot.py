@@ -610,6 +610,8 @@ class GoldTradingBot:
         self.download_thread = threading.Thread(target=self._background_download_worker)
         self.download_thread.daemon = True
         self.download_thread.start()
+
+    def start_background_retraining(self):
         """Lancer le réentraînement en arrière-plan"""
         if self.is_retraining:
             return
@@ -653,6 +655,8 @@ class GoldTradingBot:
             logger.error(f"❌ Erreur téléchargement automatique: {e}")
         finally:
             self.is_downloading = False
+
+    def _background_retrain_worker(self):
         """Worker thread pour le réentraînement en arrière-plan"""
         try:
             logger.info("🤖 Réentraînement automatique en cours...")
