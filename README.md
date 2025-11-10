@@ -1,13 +1,15 @@
-# 🚀 GOLD Trading Bot - AI-Powered Autonomous Trading System
+# 🚀 Bot de Trading GOLD - Version Unifiée
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
-[![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
+[![ML](https://img.shields.io/badge/ML-Ensemble%20+%20LSTM-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
 
-## 📋 Vue d'ensemble
+## ✨ Un Seul Bot, Toutes les Fonctionnalités
 
-Système de trading **autonome et rentable** pour l'OR (XAUUSD) utilisant :
+**Fichier principal** : [`gold_bot.py`](gold_bot.py)
+
+Ce bot **UNIQUE** combine :
 
 - 🤖 **Machine Learning Avancé** : Ensemble voting (Random Forest + Gradient Boosting + XGBoost)
 - 📊 **50+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns de prix
