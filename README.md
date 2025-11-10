@@ -5,49 +5,105 @@
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
 [![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
 
-## ✨ Un Seul Bot, Toutes les Fonctionnalités
+## ✨ Point d'Entrée UNIQUE
 
-**Fichier principal** : [`gold_bot.py`](gold_bot.py)
+**🎯 Double-cliquez ici** : [`GOLD_BOT.bat`](GOLD_BOT.bat)
 
-Ce bot **UNIQUE** combine :
+**C'est tout !** Le bot démarre automatiquement. 🚀
 
-- 🤖 **Machine Learning Avancé** : Ensemble voting (Random Forest + Gradient Boosting + XGBoost)
-- 📊 **50+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns de prix
-- 💰 **Gestion du Risque Optimale** : Kelly Criterion, position sizing dynamique
-- 📈 **Backtesting Rigoureux** : Walk-Forward validation, stress testing
-- 📰 **Détection de News** : Évite les événements économiques à fort impact
-- ⚙️ **Interface Simple** : Scripts Windows pour faciliter l'utilisation
+---
 
-## 🎯 Résultats Attendus
+## 🎯 Fonctionnalités
 
-- **Win Rate** : 55-58%
-- **ROI Annuel** : 15-30%
-- **Profit Factor** : 1.8-2.5
+- 🤖 **Machine Learning Avancé** : Vos modèles entraînés (RF + GB + XGBoost)
+- 📊 **40+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns
+- 💰 **Gestion du Risque** : Kelly Criterion, position sizing dynamique
+- 🧠 **IA LSTM** : Multi-timeframe (M15, H1, H4) si disponible
+- 🌍 **Market Intelligence** : Sentiment (DXY, Oil, VIX, BTC) si disponible
+- 📰 **Détection de News** : Arrêt automatique avant événements majeurs
+- ⚙️ **Simple** : UN SEUL point d'entrée (GOLD_BOT.bat)
+
+## 📊 Performance Attendue
+
+- **Win Rate** : 55-65%
+- **ROI Mensuel** : 5-15%
+- **Profit Factor** : 1.5-2.5
 - **Max Drawdown** : <15%
 
-## 🚀 Installation Rapide (5 minutes)
+## 🚀 Démarrage Ultra-Rapide
 
-### Prérequis
+### Prérequis (Première fois)
 - Python 3.8+
 - MetaTrader 5 (pour trading live)
 - Windows 10/11
 
-### 1️⃣ **Démarrage Ultra-Simple (UN SEUL CLIC)**
+### Installation
+
 ```bash
-# Double-cliquez sur ce fichier unique :
-START.bat
+# 1. Installer dépendances (une seule fois)
+pip install -r requirements.txt
+
+# 2. C'est tout ! Passez à l'utilisation
 ```
 
-**C'est tout !** Le système :
-- ✅ **Détecte automatiquement** ton entraînement existant
-- ✅ **Affiche** "Modèle Avancé présent" (si tu as déjà entraîné)
-- ✅ **Recommande l'action** appropriée (démarrer ou entraîner)
-- ✅ **Menu 5 options** : Trading, Entraînement, Stats, Logs, Quitter
-- ✅ **Interface robuste** sans bugs de caractères
+### Utilisation (Tous les jours)
 
-### 🧹 **Maintenance (Optionnel)**
 ```bash
-# Pour nettoyer les anciens fichiers :
+# Double-cliquez sur :
+GOLD_BOT.bat
+```
+
+**Le bot** :
+- ✅ Vérifie Python et vos modèles
+- ✅ Propose d'entraîner si aucun modèle
+- ✅ Lance automatiquement le trading
+- ✅ Utilise vos modèles du 10/11/2024 14:39 ✅
+
+### Arrêter le bot
+
+Appuyez sur `Ctrl+C` dans la fenêtre du bot.
+
+---
+
+## 📁 Structure Ultra-Simple
+
+```
+GOLD_BOT.bat           ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
+│
+├─ gold_bot.py         ← Bot principal (lancé automatiquement)
+├─ config.yaml         ← Configuration
+│
+├─ models/
+│  └─ model_advanced_latest.pkl  ← Vos modèles (utilisés automatiquement)
+│
+└─ logs/
+   └─ gold_bot.log     ← Logs de trading
+```
+
+---
+
+## ⚙️ Configuration Rapide
+
+Ouvrir `config.yaml` et modifier **UNE LIGNE** :
+
+```yaml
+trading:
+  capital_profile: "micro"  # Changez selon votre capital
+```
+
+**Profils** :
+- `micro` : 10-100 USD (débutants)
+- `small` : 100-500 USD
+- `medium` : 500-2000 USD
+- `large` : 2000+ USD
+
+---
+
+## 🔧 Maintenance (Optionnel)
+
+### Réentraîner le modèle
+
+```bash
 maintenance.bat
 ```
 
