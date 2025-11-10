@@ -542,7 +542,8 @@ class AdvancedAIModel:
             lstm_file = f"{self.model_path}lstm_latest.h5"
 
             if not os.path.exists(ensemble_file):
-                logger.warning(f"⚠️ Modèle non trouvé : {ensemble_file}")
+                logger.info(f"ℹ️  IA LSTM avancée non trouvée (optionnel)")
+                logger.debug(f"   Fichier recherché : {ensemble_file}")
                 return False
 
             # Charger ensemble
