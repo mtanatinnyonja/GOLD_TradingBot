@@ -739,6 +739,7 @@ class GoldTradingBot:
         last_analysis_time = None
         last_monitoring_time = None
         last_market_analysis_time = None
+        last_heartbeat_time = None  # Pour indicateur de vie
 
         try:
             while self.is_running:
@@ -810,6 +811,13 @@ class GoldTradingBot:
                         logger.info(f"📊 Prochain téléchargement: {next_download}")
 
                     time.sleep(30)
+
+                # Indicateur de vie toutes les 10 min (discret)
+                if last_heartbeat_time is None or (now - last_heartbeat_time).seconds >= 600:
+                    last_heartbeat_time = now
+                    heartbeat_symbols = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+                    symbol_index = (now.minute * 6 + now.second // 10) % len(heartbeat_symbols)
+                    logger.info(f"💓 {heartbeat_symbols[symbol_index]} Bot actif | Positions: {len(self.open_positions)} | Dernière analyse: {last_analysis_time.strftime('%H:%M') if last_analysis_time else 'Jamais'}")
 
                 time.sleep(10)
 
