@@ -1,0 +1,611 @@
+"""
+Bot de Trading GOLD - Version Unique Unifiée
+Combine tous les modules existants + améliorations intelligentes
+Utilise vos modèles déjà entraînés
+"""
+
+import yaml
+import logging
+import time
+import os
+from datetime import datetime, timedelta
+import pandas as pd
+from colorlog import ColoredFormatter
+
+# Modules core (toujours présents)
+from mt5_connector import MT5Connector
+from technical_indicators import TechnicalIndicators
+from advanced_ml_model import AdvancedTradingMLModel
+from news_detector import EconomicNewsDetector
+
+# Modules avancés (optionnels)
+try:
+    from advanced_ai_model import AdvancedAIModel
+    ADVANCED_AI_AVAILABLE = True
+except ImportError:
+    ADVANCED_AI_AVAILABLE = False
+
+try:
+    from market_intelligence import MarketIntelligence
+    MARKET_INTEL_AVAILABLE = True
+except ImportError:
+    MARKET_INTEL_AVAILABLE = False
+
+try:
+    from advanced_risk_manager import AdvancedRiskManager
+    ADVANCED_RISK_AVAILABLE = True
+except ImportError:
+    ADVANCED_RISK_AVAILABLE = False
+
+
+class GoldTradingBot:
+    """Bot de trading GOLD unifié - Version unique optimisée"""
+
+    def __init__(self, config_file='config.yaml'):
+        # Charger configuration
+        with open(config_file, 'r', encoding='utf-8') as f:
+            self.config = yaml.safe_load(f)
+
+        # Setup logging
+        self._setup_logging()
+        self._load_capital_profile()
+
+        # === MODULES CORE (VOS modules existants) ===
+        self.mt5 = MT5Connector(self.config['mt5'])
+        self.indicators = TechnicalIndicators(self.config['indicators'])
+        self.ml_model = AdvancedTradingMLModel(self.config['model'])
+        logger.info("✅ Modèle ML chargé (vos entraînements)")
+
+        # News detector
+        if self.config['news']['enabled']:
+            self.news_detector = EconomicNewsDetector(self.config['news'])
+            logger.info("📰 Détection de News activée")
+        else:
+            self.news_detector = None
+
+        # === MODULES AVANCÉS (Améliorations optionnelles) ===
+        self.ai_model = None
+        self.market_intel = None
+        self.risk_manager = None
+        self.use_advanced_features = False
+
+        # Essayer de charger les modules avancés
+        self._load_advanced_modules()
+
+        # État du bot
+        self.is_running = False
+        self.daily_trades = 0
+        self.daily_profit = 0
+        self.start_balance = 0
+        self.current_balance = 0
+        self.open_positions = {}
+        self.total_trades = 0
+        self.winning_trades = 0
+        self.losing_trades = 0
+        self.last_news_check = None
+
+        logger.info("🚀 Bot de Trading GOLD initialisé")
+
+    def _load_advanced_modules(self):
+        """Charger modules avancés si disponibles"""
+        modules_loaded = []
+
+        # IA Avancée (LSTM)
+        if ADVANCED_AI_AVAILABLE:
+            try:
+                self.ai_model = AdvancedAIModel(self.config['model'])
+                modules_loaded.append("IA LSTM")
+            except Exception as e:
+                logger.debug(f"IA Avancée non disponible: {e}")
+
+        # Intelligence de Marché
+        if MARKET_INTEL_AVAILABLE:
+            try:
+                self.market_intel = MarketIntelligence(self.config)
+                modules_loaded.append("Market Intelligence")
+            except Exception as e:
+                logger.debug(f"Market Intel non disponible: {e}")
+
+        # Risk Manager Avancé
+        if ADVANCED_RISK_AVAILABLE:
+            try:
+                self.risk_manager = AdvancedRiskManager(self.config)
+                modules_loaded.append("Kelly Criterion")
+            except Exception as e:
+                logger.debug(f"Risk Manager non disponible: {e}")
+
+        if modules_loaded:
+            self.use_advanced_features = True
+            logger.info(f"⚡ Modules avancés: {', '.join(modules_loaded)}")
+        else:
+            logger.info("ℹ️  Mode standard (pas de modules avancés)")
+
+    def _load_capital_profile(self):
+        """Charger le profil de capital"""
+        profile_name = self.config['trading'].get('capital_profile', 'medium')
+
+        if 'capital_profiles' not in self.config:
+            return
+
+        if profile_name not in self.config['capital_profiles']:
+            profile_name = 'medium'
+
+        profile = self.config['capital_profiles'][profile_name]
+
+        for key, value in profile.items():
+            self.config['strategy'][key] = value
+
+        logger.info(f"💼 Profil: {profile_name.upper()} | Risque: {profile['risk_per_trade_percent']}% | TP/SL: {profile['take_profit_pips']}/{profile['stop_loss_pips']} pips")
+
+    def _setup_logging(self):
+        """Configurer le logging coloré"""
+        global logger
+
+        os.makedirs('logs', exist_ok=True)
+
+        formatter = ColoredFormatter(
+            "%(log_color)s%(asctime)s - %(levelname)s - %(message)s",
+            datefmt='%Y-%m-%d %H:%M:%S',
+            log_colors={
+                'DEBUG': 'cyan',
+                'INFO': 'green',
+                'WARNING': 'yellow',
+                'ERROR': 'red',
+                'CRITICAL': 'red,bg_white',
+            }
+        )
+
+        console_handler = logging.StreamHandler()
+        console_handler.setFormatter(formatter)
+
+        if self.config['logging']['log_to_file']:
+            file_handler = logging.FileHandler('logs/gold_bot.log', encoding='utf-8')
+            file_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+
+        logger = logging.getLogger(__name__)
+        logger.setLevel(self.config['logging']['level'])
+        logger.addHandler(console_handler)
+
+        if self.config['logging']['log_to_file']:
+            logger.addHandler(file_handler)
+
+    def connect(self):
+        """Se connecter à MT5"""
+        logger.info("🔌 Connexion à MetaTrader 5...")
+
+        login = self.config['mt5'].get('login', 0)
+        password = self.config['mt5'].get('password', '')
+        server = self.config['mt5'].get('server', '')
+
+        if login == 0:
+            if self.mt5.connect():
+                balance = self.mt5.get_balance()
+                if balance:
+                    self.start_balance = balance
+                    self.current_balance = balance
+                    if self.risk_manager:
+                        self.risk_manager.update_equity(balance)
+                    logger.info(f"✅ Connecté | Solde: {balance:.2f} USD")
+                    return True
+        else:
+            if self.mt5.connect(login=login, password=password, server=server):
+                balance = self.mt5.get_balance()
+                if balance:
+                    self.start_balance = balance
+                    self.current_balance = balance
+                    if self.risk_manager:
+                        self.risk_manager.update_equity(balance)
+                    return True
+
+        logger.error("❌ Échec connexion MT5")
+        return False
+
+    def load_or_train_model(self):
+        """Charger les modèles (vos modèles existants en priorité)"""
+        logger.info("🤖 Chargement des modèles ML...")
+
+        # Charger votre modèle existant
+        if self.ml_model.load_model():
+            logger.info("✅ Modèle ML chargé (model_advanced_latest.pkl)")
+        else:
+            logger.warning("⚠️ Aucun modèle - Lancez master_training.py ou train_from_csv.py")
+            return False
+
+        # Charger IA avancée si disponible
+        if self.ai_model:
+            if self.ai_model.load_model():
+                logger.info("✅ IA LSTM chargée")
+            else:
+                logger.info("ℹ️  IA LSTM non trouvée (ML classique uniquement)")
+                self.ai_model = None
+
+        return True
+
+    def can_trade(self):
+        """Vérifier si on peut trader"""
+        # Vérifier news
+        if self.news_detector:
+            should_stop, reason, _ = self.news_detector.should_stop_trading()
+            if should_stop:
+                return False, reason
+
+        # Vérifier horaires
+        if self.config['trading_hours']['enabled']:
+            now = datetime.utcnow()
+            start_hour = self.config['trading_hours']['start_hour']
+            end_hour = self.config['trading_hours']['end_hour']
+
+            if not (start_hour <= now.hour < end_hour):
+                return False, "Hors horaires"
+
+            if self.config['trading_hours']['avoid_weekends'] and now.weekday() >= 5:
+                return False, "Week-end"
+
+        # Vérifier limites avec risk manager si disponible
+        if self.risk_manager:
+            return self.risk_manager.should_open_new_position(
+                self.current_balance,
+                len(self.open_positions),
+                self.daily_trades,
+                self.daily_profit
+            )
+        else:
+            # Vérifications basiques
+            if self.daily_trades >= self.config['strategy']['max_daily_trades']:
+                return False, "Limite trades/jour"
+
+            max_loss = self.config['strategy']['max_daily_loss_percent'] / 100
+            if self.daily_profit / self.start_balance < -max_loss:
+                return False, "Perte journalière limite"
+
+            return True, "OK"
+
+    def analyze_market(self):
+        """Analyser le marché (mode hybride intelligent)"""
+        try:
+            lookback = self.config['model']['lookback_candles']
+            df = self.mt5.get_candles(
+                timeframe=self.config['strategy']['timeframe'],
+                count=lookback + 100
+            )
+
+            if df is None or len(df) < lookback:
+                return None
+
+            # Ajouter indicateurs
+            df_with_indicators = self.indicators.add_all_indicators(df)
+            if df_with_indicators is None:
+                return None
+
+            # === PRÉDICTION ML (vos modèles) ===
+            should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators)
+
+            if not should_trade_ml:
+                return None
+
+            # === AMÉLIORATION: IA Avancée ===
+            if self.ai_model:
+                try:
+                    data_dict = {'H1': df_with_indicators}
+
+                    # Optionnel: multi-timeframe
+                    for tf in ['M15', 'H4']:
+                        df_tf = self.mt5.get_candles(timeframe=tf, count=lookback + 100)
+                        if df_tf is not None:
+                            df_tf_ind = self.indicators.add_all_indicators(df_tf)
+                            if df_tf_ind is not None:
+                                data_dict[tf] = df_tf_ind
+
+                    should_trade_ai, direction_ai, confidence_ai = self.ai_model.should_trade(data_dict)
+
+                    if should_trade_ai and direction_ml == direction_ai:
+                        confidence_ml = min(1.0, (confidence_ml + confidence_ai) / 2 * 1.1)
+                        logger.info(f"   ✅ ML + IA alignés → Confiance: {confidence_ml:.2%}")
+                    elif should_trade_ai and direction_ml != direction_ai:
+                        confidence_ml *= 0.7
+                        logger.warning(f"   ⚠️ Désaccord ML/IA → Confiance: {confidence_ml:.2%}")
+                except:
+                    pass
+
+            # === AMÉLIORATION: Market Intelligence ===
+            regime = 'NORMAL'
+            if self.market_intel:
+                try:
+                    regime = self.market_intel.detect_market_regime(df_with_indicators)
+                    signal_value = 1 if direction_ml == "CALL" else -1
+                    _, confidence_ml = self.market_intel.adjust_signal_with_correlations(signal_value, confidence_ml)
+                except:
+                    pass
+
+            # Vérifier confiance minimum
+            min_confidence = self.config['model'].get('min_confidence', 0.60)
+            if confidence_ml < min_confidence:
+                return None
+
+            bid, ask = self.mt5.get_current_price()
+            atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
+
+            return {
+                'direction': direction_ml,
+                'confidence': confidence_ml,
+                'regime': regime,
+                'bid': bid,
+                'ask': ask,
+                'atr': atr
+            }
+
+        except Exception as e:
+            logger.error(f"❌ Erreur analyse: {e}")
+            return None
+
+    def calculate_position_size(self, signal):
+        """Calculer taille de position"""
+        if self.risk_manager:
+            try:
+                sl_pips = self.config['strategy']['stop_loss_pips']
+                return self.risk_manager.calculate_position_size(
+                    self.current_balance,
+                    signal['confidence'],
+                    sl_pips,
+                    pip_value=1.0,
+                    regime=signal['regime']
+                )
+            except:
+                pass
+
+        # Calcul basique
+        if self.config['strategy'].get('use_fixed_lot', False):
+            return self.config['strategy'].get('fixed_lot_size', 0.01)
+
+        risk_percent = self.config['strategy']['risk_per_trade_percent'] / 100
+        risk_amount = self.current_balance * risk_percent
+        sl_pips = self.config['strategy']['stop_loss_pips']
+        lots = risk_amount / (sl_pips * 1.0)
+
+        lots = min(lots, self.config['strategy']['max_lots'])
+        lots = max(lots, self.config['strategy']['min_lots'])
+
+        return round(lots, 2)
+
+    def calculate_tp_sl(self, signal, entry_price, direction):
+        """Calculer TP/SL"""
+        if self.risk_manager:
+            try:
+                return self.risk_manager.calculate_optimal_tp_sl(
+                    entry_price, direction, signal['atr'], signal['confidence']
+                )
+            except:
+                pass
+
+        # Calcul basique
+        tp_pips = self.config['strategy']['take_profit_pips']
+        sl_pips = self.config['strategy']['stop_loss_pips']
+        pip_size = 0.10
+
+        if direction == "BUY":
+            tp_price = entry_price + (tp_pips * pip_size)
+            sl_price = entry_price - (sl_pips * pip_size)
+        else:
+            tp_price = entry_price - (tp_pips * pip_size)
+            sl_price = entry_price + (sl_pips * pip_size)
+
+        return tp_price, sl_price, tp_pips, sl_pips
+
+    def open_position(self, signal):
+        """Ouvrir une position"""
+        try:
+            direction = "BUY" if signal['direction'] == "CALL" else "SELL"
+            entry_price = signal['ask'] if direction == "BUY" else signal['bid']
+
+            tp_price, sl_price, tp_pips, sl_pips = self.calculate_tp_sl(signal, entry_price, direction)
+            lot_size = self.calculate_position_size(signal)
+
+            logger.info(f"📈 {direction} | Lots: {lot_size} | Conf: {signal['confidence']:.2%} | Régime: {signal['regime']}")
+            logger.info(f"   TP: {tp_pips} pips | SL: {sl_pips} pips | R/R: {tp_pips/sl_pips:.2f}")
+
+            ticket = self.mt5.open_position(
+                direction=direction,
+                lots=lot_size,
+                sl_pips=sl_pips,
+                tp_pips=tp_pips,
+                comment=f"GoldBot {signal['confidence']:.0%}"
+            )
+
+            if ticket:
+                self.open_positions[ticket] = {
+                    'ticket': ticket,
+                    'direction': direction,
+                    'lots': lot_size,
+                    'entry_time': datetime.now(),
+                    'entry_price': entry_price,
+                    'confidence': signal['confidence']
+                }
+
+                self.daily_trades += 1
+                self.total_trades += 1
+
+                return ticket
+
+        except Exception as e:
+            logger.error(f"❌ Erreur ouverture: {e}")
+
+        return None
+
+    def monitor_positions(self):
+        """Surveiller les positions"""
+        if len(self.open_positions) == 0:
+            return
+
+        mt5_positions = self.mt5.get_open_positions()
+        mt5_tickets = {pos.ticket for pos in mt5_positions}
+
+        for ticket in list(self.open_positions.keys()):
+            if ticket not in mt5_tickets:
+                self._handle_closed_position(ticket)
+
+    def _handle_closed_position(self, ticket):
+        """Gérer position fermée"""
+        if ticket not in self.open_positions:
+            return
+
+        position = self.open_positions[ticket]
+
+        new_balance = self.mt5.get_balance()
+        if new_balance:
+            profit = new_balance - self.current_balance
+            self.current_balance = new_balance
+            self.daily_profit += profit
+
+            if self.risk_manager:
+                self.risk_manager.record_trade(
+                    position['entry_price'],
+                    position.get('exit_price', position['entry_price']),
+                    position['direction'],
+                    position['lots'],
+                    profit
+                )
+                self.risk_manager.update_equity(new_balance)
+
+            if profit > 0:
+                self.winning_trades += 1
+                logger.info(f"✅ Position {ticket} | Profit: +{profit:.2f} USD | Solde: {self.current_balance:.2f}")
+            else:
+                self.losing_trades += 1
+                logger.info(f"❌ Position {ticket} | Perte: {profit:.2f} USD | Solde: {self.current_balance:.2f}")
+
+        del self.open_positions[ticket]
+
+    def run(self):
+        """Lancer le bot"""
+        logger.info("\n" + "="*70)
+        logger.info("🚀 BOT DE TRADING GOLD")
+        logger.info("="*70)
+        logger.info(f"Mode       : {self.config['trading']['mode'].upper()}")
+        logger.info(f"Symbole    : {self.config['mt5']['symbol']}")
+        logger.info(f"Timeframe  : {self.config['strategy']['timeframe']}")
+        logger.info(f"ML         : Vos modèles entraînés ✅")
+        logger.info(f"Avancé     : {'ACTIF' if self.use_advanced_features else 'Standard'}")
+        logger.info("="*70 + "\n")
+
+        if not self.connect():
+            logger.error("❌ Connexion MT5 impossible")
+            return False
+
+        self.mt5.print_account_info()
+
+        if not self.load_or_train_model():
+            return False
+
+        if self.market_intel:
+            self.market_intel.print_market_analysis()
+
+        if self.news_detector:
+            self.news_detector.print_upcoming_news(hours=24)
+
+        logger.info("\n✅ Bot prêt à trader !")
+        logger.info("Appuyez sur Ctrl+C pour arrêter\n")
+
+        self.is_running = True
+        last_analysis_time = None
+        last_monitoring_time = None
+        last_market_analysis_time = None
+
+        try:
+            while self.is_running:
+                can_trade, reason = self.can_trade()
+
+                if not can_trade:
+                    if "news" in reason.lower() or "drawdown" in reason.lower():
+                        logger.warning(f"⏸️  {reason}")
+                        time.sleep(60)
+                    else:
+                        logger.info(f"⏸️  {reason}")
+                        time.sleep(300)
+                    continue
+
+                now = datetime.now()
+
+                # Analyse marché toutes les heures
+                if self.market_intel and (last_market_analysis_time is None or (now - last_market_analysis_time).seconds >= 3600):
+                    last_market_analysis_time = now
+                    self.market_intel.print_market_analysis()
+
+                # Analyse trading toutes les 5 min
+                if last_analysis_time is None or (now - last_analysis_time).seconds >= 300:
+                    last_analysis_time = now
+                    logger.info("🔍 Analyse GOLD...")
+
+                    signal = self.analyze_market()
+
+                    if signal and len(self.open_positions) < 3:
+                        self.open_position(signal)
+                    else:
+                        logger.info("   Pas de signal")
+
+                # Monitoring positions
+                if last_monitoring_time is None or (now - last_monitoring_time).seconds >= 30:
+                    last_monitoring_time = now
+                    if len(self.open_positions) > 0:
+                        self.monitor_positions()
+
+                # Stats toutes les 30 min
+                if now.minute in [0, 30] and now.second < 30:
+                    self.print_stats()
+                    if self.risk_manager:
+                        self.risk_manager.print_risk_stats()
+                    time.sleep(30)
+
+                time.sleep(10)
+
+        except KeyboardInterrupt:
+            logger.info("\n⏹️  Arrêt demandé...")
+
+        finally:
+            self.stop()
+
+        return True
+
+    def stop(self):
+        """Arrêter le bot"""
+        self.is_running = False
+
+        logger.info("\n📊 Fermeture positions...")
+
+        for ticket in list(self.open_positions.keys()):
+            try:
+                self.mt5.close_position(ticket)
+            except:
+                pass
+
+        self.print_stats()
+        if self.risk_manager:
+            self.risk_manager.print_risk_stats()
+
+        if self.mt5:
+            self.mt5.disconnect()
+
+        logger.info("👋 Bot arrêté\n")
+
+    def print_stats(self):
+        """Afficher statistiques"""
+        win_rate = (self.winning_trades / self.total_trades * 100) if self.total_trades > 0 else 0
+        roi = ((self.current_balance - self.start_balance) / self.start_balance * 100) if self.start_balance > 0 else 0
+
+        logger.info("\n" + "="*60)
+        logger.info("📊 STATISTIQUES GOLD BOT")
+        logger.info("="*60)
+        logger.info(f"💰 Balance     : {self.current_balance:.2f} USD (Départ: {self.start_balance:.2f})")
+        logger.info(f"📈 ROI         : {roi:+.2f}%")
+        logger.info(f"📊 Profit Jour : {self.daily_profit:+.2f} USD")
+        logger.info(f"🎯 Trades Jour : {self.daily_trades}")
+        logger.info(f"📈 Total       : {self.total_trades}")
+        logger.info(f"✅ Gagnants    : {self.winning_trades}")
+        logger.info(f"❌ Perdants    : {self.losing_trades}")
+        logger.info(f"📊 Win Rate    : {win_rate:.1f}%")
+        logger.info(f"🔓 Ouvertes    : {len(self.open_positions)}")
+        logger.info("="*60 + "\n")
+
+
+if __name__ == "__main__":
+    bot = GoldTradingBot()
+    bot.run()
