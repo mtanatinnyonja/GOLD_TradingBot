@@ -1,0 +1,20 @@
+[Unit]
+Description=Bot de Trading GOLD
+After=network.target
+
+[Service]
+Type=simple
+User=trading
+WorkingDirectory=/home/trading/GOLD_TradingBot
+ExecStart=/home/trading/GOLD_TradingBot/trading_env/bin/python gold_bot.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Variables d'environnement
+Environment=PYTHONPATH=/home/trading/GOLD_TradingBot
+Environment=MT5_PATH=/home/trading/.wine/drive_c/Program Files/MetaTrader 5
+
+[Install]
+WantedBy=multi-user.target

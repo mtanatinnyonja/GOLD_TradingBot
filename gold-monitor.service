@@ -1,0 +1,14 @@
+[Unit]
+Description=Monitoring Bot GOLD
+After=gold-bot.service
+
+[Service]
+Type=simple
+User=trading
+WorkingDirectory=/home/trading/GOLD_TradingBot
+ExecStart=/home/trading/GOLD_TradingBot/trading_env/bin/python server_monitor.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
