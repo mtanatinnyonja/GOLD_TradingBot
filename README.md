@@ -1,13 +1,13 @@
 # 🚀 Bot de Trading GOLD - Version Unifiée
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
-[![ML](https://img.shields.io/badge/ML-Ensemble%20+%20LSTM-green.svg)](https://scikit-learn.org)
+[![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
 [![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
 
 ## ✨ Point d'Entrée UNIQUE
 
-**🎯 Double-cliquez ici** : [`GOLD_BOT.bat`](GOLD_BOT.bat)
+**🎯 Double-cliquez ici** : [`START_BOT.bat`](START_BOT.bat)
 
 **C'est tout !** Le bot démarre automatiquement. 🚀
 
@@ -15,13 +15,13 @@
 
 ## 🎯 Fonctionnalités
 
-- 🤖 **Machine Learning Avancé** : Vos modèles entraînés (RF + GB + XGBoost)
+- 🤖 **Machine Learning Avancé** : Random Forest + Gradient Boosting + XGBoost
 - 📊 **40+ Indicateurs Techniques** : EMA, RSI, Bollinger, MACD, ATR, patterns
-- 💰 **Gestion du Risque** : Kelly Criterion, position sizing dynamique
+- 💰 **Gestion du Risque** : Kelly Criterion, position sizing adaptatif
 - 🧠 **IA LSTM** : Multi-timeframe (M15, H1, H4) si disponible
-- 🌍 **Market Intelligence** : Sentiment (DXY, Oil, VIX, BTC) si disponible
+- 🌍 **Market Intelligence** : Corrélations (DXY, Oil, VIX) si disponible
 - 📰 **Détection de News** : Arrêt automatique avant événements majeurs
-- ⚙️ **Simple** : UN SEUL point d'entrée (GOLD_BOT.bat)
+- ⚙️ **Simple** : UN SEUL point d'entrée (`START_BOT.bat`)
 
 ## 📊 Performance Attendue
 
@@ -37,27 +37,35 @@
 - MetaTrader 5 (pour trading live)
 - Windows 10/11
 
-### Installation
+### Installation Express
 
 ```bash
-# 1. Installer dépendances (une seule fois)
+# 1. Cloner le projet
+git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
+cd GOLD_TradingBot
+
+# 2. Installer dépendances
 pip install -r requirements.txt
 
-# 2. C'est tout ! Passez à l'utilisation
+# 3. C'est tout ! Prêt à utiliser
 ```
 
-### Utilisation (Tous les jours)
+### Utilisation Quotidienne
 
-```bash
-# Double-cliquez sur :
-GOLD_BOT.bat
+**Méthode 1 : Double-clic**
+- Double-cliquez sur `START_BOT.bat`
+
+**Méthode 2 : Terminal**
+```powershell
+.\START_BOT.bat
 ```
 
 **Le bot** :
-- ✅ Vérifie Python et vos modèles
-- ✅ Propose d'entraîner si aucun modèle
+- ✅ Vérifie Python et dépendances
+- ✅ Vérifie les modèles ML entraînés
+- ✅ Propose d'entraîner si nécessaire
 - ✅ Lance automatiquement le trading
-- ✅ Utilise vos modèles du 10/11/2024 14:39 ✅
+- ✅ Utilise vos modèles optimisés
 
 ### Arrêter le bot
 
@@ -65,16 +73,29 @@ Appuyez sur `Ctrl+C` dans la fenêtre du bot.
 
 ---
 
-## 📁 Structure Ultra-Simple
+## 📁 Structure Épurée
 
 ```
-GOLD_BOT.bat           ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
+START_BOT.bat          ← POINT D'ENTRÉE UNIQUE (double-cliquez ici)
 │
-├─ gold_bot.py         ← Bot principal (lancé automatiquement)
-├─ config.yaml         ← Configuration
+├─ gold_bot.py         ← Bot principal unifié
+├─ config.yaml         ← Configuration complète
+├─ requirements.txt    ← Dépendances Python
+│
+├─ advanced_ml_model.py     ← Machine Learning principal
+├─ technical_indicators.py  ← 40+ indicateurs techniques
+├─ mt5_connector.py         ← Interface MetaTrader 5
+├─ news_detector.py         ← Détection news économiques
+│
+├─ train_from_csv.py        ← Entraînement rapide (5 min)
+├─ master_training.py       ← Entraînement complet (30 min)
+├─ quick_retrain.py         ← Réentraînement rapide
+│
+├─ data/
+│  └─ gold_2024-01-01_to_2025-11-10.csv  ← Données XAUUSD
 │
 ├─ models/
-│  └─ model_advanced_latest.pkl  ← Vos modèles (utilisés automatiquement)
+│  └─ model_advanced_latest.pkl  ← Modèle ML entraîné
 │
 └─ logs/
    └─ gold_bot.log     ← Logs de trading
@@ -91,11 +112,179 @@ trading:
   capital_profile: "micro"  # Changez selon votre capital
 ```
 
-**Profils** :
-- `micro` : 10-100 USD (débutants)
-- `small` : 100-500 USD
-- `medium` : 500-2000 USD
-- `large` : 2000+ USD
+**Profils disponibles** :
+
+| Profil | Capital | Risque/Trade | Lots | TP/SL |
+|--------|---------|--------------|------|-------|
+| **micro** | 10-100 USD | 2.0% | 0.01 fixe | 50/30 pips |
+| **small** | 100-500 USD | 1.5% | 0.01-0.05 | 100/50 pips |
+| **medium** | 500-2000 USD | 1.0% | 0.01-0.20 | 150/75 pips |
+| **large** | 2000+ USD | 1.0% | 0.01-1.0 | 200/100 pips |
+
+---
+
+## 🤖 Machine Learning
+
+### Ensemble Learning (Modèle Principal)
+```python
+VotingClassifier([
+    ('rf', RandomForestClassifier()),      # Robustesse
+    ('gb', GradientBoostingClassifier()),  # Précision  
+    ('xgb', XGBClassifier())              # Performance
+])
+```
+
+### Features Engineering (780 variables)
+- **Indicateurs Techniques** : EMA, RSI, MACD, Bollinger, ATR
+- **Patterns de Prix** : Doji, Hammer, Engulfing, Shooting Star
+- **Analyse de Tendance** : Force, direction, support/résistance
+- **Volume** : VWAP, ratios de volume
+- **Volatilité** : ATR%, squeeze, breakouts
+
+### Modules Avancés (Optionnels)
+- **`advanced_ai_model.py`** : Réseau LSTM pour analyse multi-timeframe
+- **`market_intelligence.py`** : Corrélations DXY/Oil/VIX
+- **`advanced_risk_manager.py`** : Kelly Criterion, gestion adaptive
+
+---
+
+## 💰 Gestion du Risque
+
+### Position Sizing Adaptatif
+```python
+# Calcul basé sur la confiance du modèle ML
+position_size = base_size * confidence_factor * kelly_fraction
+```
+
+### Stop Loss Dynamique
+```python
+# ATR-based pour s'adapter à la volatilité
+stop_loss = entry_price ± (ATR * multiplier)
+```
+
+### Protection Multi-Niveau
+- ✅ Limite de perte journalière
+- ✅ Exposition maximale par position
+- ✅ Nombre maximum de trades/jour
+- ✅ Arrêt automatique sur drawdown
+
+---
+
+## 📰 Détection de News
+
+Arrêt automatique avant événements majeurs :
+- **Non-Farm Payrolls (NFP)**
+- **Décisions Fed (FOMC)**  
+- **Inflation (CPI/PPI)**
+- **PIB, Emploi, etc.**
+
+Données en temps réel via API économique.
+
+---
+
+## 🔧 Maintenance
+
+### Réentraîner le modèle
+```powershell
+# Entraînement rapide (5-10 minutes)
+python train_from_csv.py
+
+# Entraînement complet (30 minutes)
+python master_training.py
+
+# Réentraînement rapide
+python quick_retrain.py
+```
+
+### Diagnostic du système
+Le diagnostic est intégré dans `START_BOT.bat` (option 3).
+
+---
+
+## 🛡️ Sécurité
+
+- ✅ **Mode DEMO par défaut** 
+- ✅ **Validation des données d'entrée**
+- ✅ **Limites de risque strictes**
+- ✅ **Logs détaillés de toutes les opérations**
+- ✅ **Arrêt d'urgence (Ctrl+C)**
+- ✅ **Pas de trading pendant les news importantes**
+
+---
+
+## 📋 Exemple d'Utilisation
+
+1. **Première fois** :
+   ```powershell
+   git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
+   cd GOLD_TradingBot
+   pip install -r requirements.txt
+   ```
+
+2. **Tous les jours** :
+   - Ouvrir MetaTrader 5
+   - Activer AutoTrading dans MT5
+   - Double-cliquer sur `START_BOT.bat`
+   - Le bot analyse et trade automatiquement
+
+3. **Arrêter** :
+   - `Ctrl+C` dans la fenêtre du bot
+
+---
+
+## 🔧 Dépendances
+
+```txt
+pandas>=2.0.0
+numpy>=1.21.0
+scikit-learn>=1.3.0
+xgboost>=1.7.0
+MetaTrader5>=5.0.0
+ta>=0.10.0
+pyyaml>=6.0.0
+colorlog>=6.7.0
+```
+
+---
+
+## ⚠️ Avertissement
+
+**Le trading d'instruments financiers comporte des risques importants.**
+
+- ⚠️ **Testez TOUJOURS en mode DEMO avant le trading réel**
+- ⚠️ **Ne risquez que ce que vous pouvez vous permettre de perdre**  
+- ⚠️ **Les performances passées ne garantissent pas les résultats futurs**
+- ⚠️ **Utilisez ce bot à vos propres risques**
+
+Ce projet est à des fins **éducatives et de recherche**. L'auteur n'est pas responsable des pertes financières.
+
+---
+
+## 📄 Licence
+
+MIT License - Voir [LICENSE](LICENSE) pour les détails.
+
+## 🤝 Contribution
+
+Les contributions sont les bienvenues ! 
+- Fork le projet
+- Créer une branche pour votre feature
+- Commiter vos changements  
+- Ouvrir une Pull Request
+
+## 📞 Support
+
+- 🐛 **Issues** : [GitHub Issues](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues)
+- 📚 **Documentation** : Voir les fichiers dans `/docs/`
+- 💬 **Discussions** : [GitHub Discussions](https://github.com/mtanatinnyonja/GOLD_TradingBot/discussions)
+
+---
+
+**⭐ Si ce projet vous aide, n'hésitez pas à lui donner une étoile !**
+
+---
+
+*Développé avec ❤️ par @mtanatinnyonja*
 
 ---
 
