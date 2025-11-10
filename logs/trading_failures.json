@@ -1,0 +1,29 @@
+[
+  {
+    "timestamp": "2025-11-10T18:27:54.861305",
+    "failure_type": "ORDER_REJECTED",
+    "error_message": "Insufficient funds",
+    "error_code": null,
+    "market_conditions": {
+      "price": 4085.5,
+      "spread": 15,
+      "volatility": 12.5,
+      "time_of_day": 18,
+      "day_of_week": 0
+    },
+    "ml_signals": {
+      "confidence": 0.75,
+      "direction": "BUY",
+      "signal_strength": null
+    },
+    "trading_context": {
+      "lot_size": null,
+      "tp_pips": null,
+      "sl_pips": null,
+      "account_balance": null,
+      "trades_today": 0
+    },
+    "technical_indicators": {},
+    "news_context": {}
+  }
+]
