@@ -4,15 +4,30 @@
 ## 🚀 Options de Déploiement
 
 ### 1. VPS Linux avec Wine (Recommandé)
-**Avantages:** Contrôle total, coût faible
+**Avantages:** Contrôle total, coût faible, MT5 parfaitement fonctionnel
 **Coût:** 10-50€/mois
 **Complexité:** Moyenne
 
-#### Installation:
+#### Installation Automatisée Ubuntu:
+```bash
+# Installation complète MT5 + interface graphique
+sudo ./install_mt5_ubuntu.sh
+
+# Test de l'installation
+./test_mt5_ubuntu.sh
+
+# Déploiement du bot
+sudo ./install_server.sh
+```
+
+#### Installation Manuelle:
 ```bash
 # Sur Ubuntu/Debian
 sudo apt update
 sudo apt install wine wine64 python3 python3-pip python3-venv
+
+# Interface graphique (obligatoire pour MT5)
+sudo apt install ubuntu-desktop xrdp  # ou xfce4 pour plus léger
 
 # Créer environnement virtuel
 python3 -m venv trading_env
@@ -23,9 +38,11 @@ pip install -r requirements.txt
 ```
 
 #### Configuration MT5:
-- Installer MT5 via Wine
+- Installer MT5 via Wine avec interface graphique
 - Configurer le compte de trading
 - Tester la connexion
+
+**Guide détaillé :** `MT5_Ubuntu_Install.md`
 
 ### 2. Serveur Windows VPS/Dédié
 **Avantages:** Compatibilité native MT5
