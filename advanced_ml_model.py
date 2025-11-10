@@ -18,12 +18,13 @@ logger = logging.getLogger(__name__)
 
 
 class AdvancedTradingMLModel:
-    """Modèle ML avancé avec ensemble learning"""
+    """Modèle ML avancé avec ENSEMBLE DE MODÈLES MULTIPLES"""
 
     def __init__(self, config):
         self.config = config
-        self.model = None
-        self.scaler = StandardScaler()
+        self.models = {}  # Dictionnaire de tous les modèles disponibles
+        self.scalers = {}  # Dictionnaire des scalers correspondants
+        self.ensemble_model = None  # Modèle d'ensemble final
         self.feature_columns = []
         self.is_trained = False
         self.model_path = "models/"
@@ -277,9 +278,9 @@ class AdvancedTradingMLModel:
         return test_acc
 
     def predict(self, df):
-        """Faire une prédiction avec confiance calibrée"""
-        if not self.is_trained:
-            logger.warning("⚠️ Modèle non entraîné")
+        """Faire une prédiction avec l'ENSEMBLE de modèles"""
+        if not self.is_trained or not self.ensemble_model:
+            logger.warning("⚠️ Ensemble non disponible")
             return None, 0
 
         X, _ = self.prepare_features(df)
@@ -288,33 +289,66 @@ class AdvancedTradingMLModel:
             return None, 0
 
         X_last = X[-1:]
-        X_scaled = self.scaler.transform(X_last)
 
-        # Prédiction et probabilités
-        prediction = self.model.predict(X_scaled)[0]
-        probabilities = self.model.predict_proba(X_scaled)[0]
+        # Utiliser tous les scalers disponibles et moyenner
+        all_proba = []
+        for name, scaler in self.scalers.items():
+            try:
+                X_scaled = scaler.transform(X_last)
+                proba = self.ensemble_model.predict_proba(X_scaled)
+                all_proba.append(proba[0])
+            except Exception as e:
+                logger.warning(f"⚠️ Erreur scaler {name}: {e}")
+                continue
 
-        # Confiance (différence entre les deux classes)
-        confidence = max(probabilities) - min(probabilities)
+        if not all_proba:
+            return None, 0
+
+        # Moyenne des prédictions de tous les scalers/modèles
+        ensemble_proba = np.mean(all_proba, axis=0)
+
+        # Prédiction finale
+        prediction = 1 if ensemble_proba[1] > ensemble_proba[0] else 0
+
+        # Confiance basée sur la différence
+        confidence = abs(ensemble_proba[1] - ensemble_proba[0])
 
         return prediction, confidence
 
-    def should_trade(self, df):
-        """Décider si trader avec confiance"""
+    def should_trade(self, df, min_confidence=0.6):
+        """Décider si on doit trader basé sur l'ENSEMBLE"""
         prediction, confidence = self.predict(df)
 
         if prediction is None:
-            return False, None, 0
+            return False, 0, "Aucune prédiction"
 
-        min_confidence = self.config.get('min_confidence', 0.65)
-
+        # Seuil de confiance pour l'ensemble
         if confidence < min_confidence:
-            return False, None, confidence
+            return False, confidence, f"Confiance trop faible: {confidence:.2f}"
 
-        direction = "CALL" if prediction == 1 else "PUT"
-        logger.info(f"✅ Signal : {direction} (confiance: {confidence:.2%})")
+        # Vérifier la cohérence des modèles individuels
+        individual_predictions = []
+        for name, model in self.models.items():
+            try:
+                X, _ = self.prepare_features(df)
+                if X is None:
+                    continue
+                X_last = X[-1:]
+                X_scaled = self.scalers[name].transform(X_last)
+                pred = model.predict(X_scaled)[0]
+                individual_predictions.append(pred)
+            except Exception as e:
+                logger.warning(f"⚠️ Erreur modèle {name}: {e}")
+                continue
 
-        return True, direction, confidence
+        # Vérifier la cohérence (au moins 60% des modèles d'accord)
+        if individual_predictions:
+            agreement_ratio = sum(individual_predictions) / len(individual_predictions)
+            if agreement_ratio < 0.6:
+                return False, confidence, f"Modèles pas d'accord: {agreement_ratio:.2f}"
+
+        direction = "ACHAT" if prediction == 1 else "VENTE"
+        return True, confidence, f"ENSEMBLE: {direction} (confiance: {confidence:.2f})"
 
     def get_model_info(self):
         """Récupérer les infos du modèle"""
@@ -352,30 +386,141 @@ class AdvancedTradingMLModel:
         except Exception as e:
             logger.error(f"❌ Erreur sauvegarde : {e}")
 
-    def load_model(self, model_type='advanced'):
-        """Charger un modèle sauvegardé"""
+    def load_all_models(self):
+        """Charger TOUS les modèles disponibles pour créer un ensemble"""
         try:
-            if model_type == 'advanced':
-                model_file = f"{self.model_path}model_advanced_latest.pkl"
-                scaler_file = f"{self.model_path}scaler_advanced_latest.pkl"
-            else:
-                model_file = f"{self.model_path}model_latest.pkl"
-                scaler_file = f"{self.model_path}scaler_latest.pkl"
+            self.models = {}
+            self.scalers = {}
 
-            if not os.path.exists(model_file):
-                logger.warning(f"⚠️ Modèle non trouvé : {model_file}")
+            # Lister tous les fichiers de modèles
+            model_files = [f for f in os.listdir(self.model_path) if f.startswith('model_advanced_') and f.endswith('.pkl') and 'latest' not in f]
+
+            if not model_files:
+                logger.warning("⚠️ Aucun modèle trouvé")
                 return False
 
-            self.model = joblib.load(model_file)
-            self.scaler = joblib.load(scaler_file)
+            logger.info(f"🔍 {len(model_files)} modèles trouvés")
 
-            with open(f"{self.model_path}features_advanced.txt", 'r', encoding='utf-8') as f:
-                self.feature_columns = [line.strip() for line in f.readlines()]
+            # Charger chaque modèle
+            for model_file in model_files:
+                try:
+                    model_name = model_file.replace('model_advanced_', '').replace('.pkl', '')
+                    model_path = os.path.join(self.model_path, model_file)
+                    scaler_path = os.path.join(self.model_path, f"scaler_advanced_{model_name}.pkl")
+
+                    if os.path.exists(scaler_path):
+                        model = joblib.load(model_path)
+                        scaler = joblib.load(scaler_path)
+
+                        self.models[model_name] = model
+                        self.scalers[model_name] = scaler
+
+                        logger.info(f"✅ Modèle {model_name} chargé")
+                    else:
+                        logger.warning(f"⚠️ Scaler manquant pour {model_name}")
+
+                except Exception as e:
+                    logger.warning(f"⚠️ Erreur chargement {model_file}: {e}")
+
+            if not self.models:
+                logger.error("❌ Aucun modèle valide chargé")
+                return False
+
+            # Créer le modèle d'ensemble (moyenne pondérée)
+            self.ensemble_model = self._create_ensemble_model()
+
+            # Charger les features depuis le dernier modèle
+            features_file = os.path.join(self.model_path, "features_advanced.txt")
+            if os.path.exists(features_file):
+                with open(features_file, 'r', encoding='utf-8') as f:
+                    self.feature_columns = [line.strip() for line in f.readlines()]
 
             self.is_trained = True
-            logger.info(f"✅ Modèle avancé chargé")
+            logger.info(f"🎯 ENSEMBLE CRÉÉ: {len(self.models)} modèles combinés")
             return True
 
         except Exception as e:
-            logger.error(f"❌ Erreur chargement : {e}")
+            logger.error(f"❌ Erreur chargement ensemble: {e}")
             return False
+
+    def _create_ensemble_model(self):
+        """Créer un modèle d'ensemble qui combine tous les modèles"""
+        class EnsembleModel:
+            def __init__(self, models_dict, weights=None):
+                self.models = models_dict
+                self.weights = weights or {name: 1.0 for name in models_dict.keys()}
+
+            def predict_proba(self, X):
+                """Prédiction avec moyenne pondérée des probabilités"""
+                all_proba = []
+
+                for name, model in self.models.items():
+                    try:
+                        if hasattr(model, 'predict_proba'):
+                            proba = model.predict_proba(X)
+                        else:
+                            # Pour les modèles sans predict_proba, utiliser predict
+                            pred = model.predict(X)
+                            proba = np.column_stack([1-pred, pred])
+
+                        # Appliquer le poids
+                        weight = self.weights.get(name, 1.0)
+                        all_proba.append(proba * weight)
+                    except Exception as e:
+                        logger.warning(f"⚠️ Erreur prédiction {name}: {e}")
+                        continue
+
+                if not all_proba:
+                    # Fallback: probabilité uniforme
+                    return np.full((X.shape[0], 2), 0.5)
+
+                # Moyenne des probabilités pondérées
+                ensemble_proba = np.mean(all_proba, axis=0)
+
+                # Normaliser pour que ça somme à 1
+                ensemble_proba = ensemble_proba / ensemble_proba.sum(axis=1, keepdims=True)
+
+                return ensemble_proba
+
+            def predict(self, X):
+                """Prédiction de classe basée sur les probabilités"""
+                proba = self.predict_proba(X)
+                return (proba[:, 1] > 0.5).astype(int)
+
+        # Créer l'ensemble avec poids égaux
+        return EnsembleModel(self.models)
+
+    def load_model(self, model_type='advanced'):
+        """Charger les modèles - utilise maintenant l'ensemble"""
+        logger.info("🔄 Chargement ENSEMBLE de modèles...")
+
+        # Essayer de charger l'ensemble d'abord
+        if self.load_all_models():
+            logger.info("✅ ENSEMBLE de modèles chargé avec succès")
+            return True
+
+        # Fallback: charger le modèle latest seul
+        logger.warning("⚠️ Fallback: chargement modèle latest seul")
+        try:
+            model_file = f"{self.model_path}model_advanced_latest.pkl"
+            scaler_file = f"{self.model_path}scaler_advanced_latest.pkl"
+
+            if os.path.exists(model_file):
+                self.models['latest'] = joblib.load(model_file)
+                self.scalers['latest'] = joblib.load(scaler_file)
+                self.ensemble_model = self._create_ensemble_model()
+
+                # Charger features
+                features_file = os.path.join(self.model_path, "features_advanced.txt")
+                if os.path.exists(features_file):
+                    with open(features_file, 'r', encoding='utf-8') as f:
+                        self.feature_columns = [line.strip() for line in f.readlines()]
+
+                self.is_trained = True
+                logger.info("✅ Modèle latest chargé (fallback)")
+                return True
+
+        except Exception as e:
+            logger.error(f"❌ Erreur fallback: {e}")
+
+        return False
