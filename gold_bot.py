@@ -81,7 +81,7 @@ class GoldTradingBot:
         self.risk_manager = None
         self.use_advanced_features = False
 
-        # Essayer de charger les modules avancés
+        # Essayer de charger les modules avancés (APRÈS chargement du profil)
         self._load_advanced_modules()
 
         # État du bot
@@ -127,7 +127,8 @@ class GoldTradingBot:
                 logger.debug(f"Risk Manager non disponible: {e}")
 
         # Scalping Strategy
-        if SCALPING_AVAILABLE and self.capital_profile.get('name') == 'scalping':
+        profile_name = self.config['trading'].get('capital_profile', 'medium')
+        if SCALPING_AVAILABLE and profile_name == 'scalping':
             try:
                 self.scalping_strategy = ScalpingStrategy(self.config)
                 modules_loaded.append("Scalping M5/M15")
