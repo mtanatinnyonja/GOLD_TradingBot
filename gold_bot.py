@@ -11,6 +11,8 @@ import os
 from datetime import datetime, timedelta
 import pandas as pd
 from colorlog import ColoredFormatter
+import threading
+import subprocess
 
 # Modules core (toujours présents)
 from mt5_connector import MT5Connector
@@ -95,6 +97,24 @@ class GoldTradingBot:
         self.winning_trades = 0
         self.losing_trades = 0
         self.last_news_check = None
+
+        # Réentraînement automatique
+        self.auto_retrain_enabled = self.config.get('auto_retraining', {}).get('enabled', False)
+        self.retrain_interval_hours = self.config.get('auto_retraining', {}).get('retrain_interval_hours', 24)
+        self.retrain_min_trades = self.config.get('auto_retraining', {}).get('retrain_min_trades', 10)
+        self.last_retrain_time = None
+        self.retrain_thread = None
+        self.is_retraining = False
+        self.trades_since_retrain = 0
+        
+        # Téléchargement automatique de données
+        self.auto_download_enabled = self.config.get('auto_retraining', {}).get('auto_download_data', True)
+        self.download_interval_hours = self.config.get('auto_retraining', {}).get('download_interval_hours', 12)
+        self.download_candles_count = self.config.get('auto_retraining', {}).get('download_candles_count', 50000)
+        self.download_timeframe = self.config.get('auto_retraining', {}).get('download_timeframe', 'H1')
+        self.last_download_time = None
+        self.download_thread = None
+        self.is_downloading = False
 
         logger.info("🚀 Bot de Trading GOLD initialisé")
 
@@ -473,6 +493,7 @@ class GoldTradingBot:
 
                 self.daily_trades += 1
                 self.total_trades += 1
+                self.trades_since_retrain += 1
 
                 return ticket
             else:
@@ -546,16 +567,152 @@ class GoldTradingBot:
 
         del self.open_positions[ticket]
 
+    def should_download_data(self):
+        """Vérifier si on doit télécharger de nouvelles données"""
+        if not self.auto_download_enabled:
+            return False
+
+        now = datetime.now()
+
+        # Vérifier intervalle de temps
+        if self.last_download_time is None:
+            return True  # Premier téléchargement
+
+        time_since_last_download = now - self.last_download_time
+        return time_since_last_download >= timedelta(hours=self.download_interval_hours)
+        """Vérifier si on doit réentraîner le modèle"""
+        if not self.auto_retrain_enabled:
+            return False
+
+        now = datetime.now()
+
+        # Vérifier intervalle de temps
+        if self.last_retrain_time is None:
+            time_since_last_retrain = timedelta(hours=self.retrain_interval_hours + 1)
+        else:
+            time_since_last_retrain = now - self.last_retrain_time
+
+        time_check = time_since_last_retrain >= timedelta(hours=self.retrain_interval_hours)
+
+        # Vérifier nombre minimum de trades
+        trades_check = self.trades_since_retrain >= self.retrain_min_trades
+
+        return time_check and trades_check
+
+    def start_background_download(self):
+        """Lancer le téléchargement de données en arrière-plan"""
+        if self.is_downloading:
+            return
+
+        logger.info("📥 Démarrage téléchargement automatique de données en arrière-plan...")
+
+        self.is_downloading = True
+        self.download_thread = threading.Thread(target=self._background_download_worker)
+        self.download_thread.daemon = True
+        self.download_thread.start()
+        """Lancer le réentraînement en arrière-plan"""
+        if self.is_retraining:
+            return
+
+        logger.info("🔄 Démarrage réentraînement automatique en arrière-plan...")
+
+        self.is_retraining = True
+        self.retrain_thread = threading.Thread(target=self._background_retrain_worker)
+        self.retrain_thread.daemon = True
+        self.retrain_thread.start()
+
+    def _background_download_worker(self):
+        """Worker thread pour le téléchargement en arrière-plan"""
+        try:
+            logger.info("📊 Téléchargement automatique de données en cours...")
+
+            # Générer le nom du fichier avec timestamp
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"gold_history_auto_{timestamp}.csv"
+            filepath = os.path.join('data', filename)
+
+            # Télécharger les données
+            logger.info(f"📈 Téléchargement de {self.download_candles_count} bougies {self.download_timeframe}...")
+
+            df = self.mt5.get_candles(
+                timeframe=self.download_timeframe,
+                count=self.download_candles_count
+            )
+
+            if df is None or len(df) == 0:
+                logger.warning("❌ Échec téléchargement données MT5")
+                return
+
+            # Sauvegarder en CSV
+            df.to_csv(filepath, index=False)
+            logger.info(f"✅ Données sauvegardées: {filename} ({len(df)} lignes)")
+
+            self.last_download_time = datetime.now()
+
+        except Exception as e:
+            logger.error(f"❌ Erreur téléchargement automatique: {e}")
+        finally:
+            self.is_downloading = False
+        """Worker thread pour le réentraînement en arrière-plan"""
+        try:
+            logger.info("🤖 Réentraînement automatique en cours...")
+
+            # Utiliser le dernier fichier CSV disponible (incluant auto-téléchargés)
+            csv_files = [f for f in os.listdir('data') if f.endswith('.csv')]
+            if not csv_files:
+                logger.warning("❌ Aucun fichier CSV trouvé pour réentraînement")
+                return
+
+            # Prendre le fichier le plus récent (date de modification)
+            latest_csv = max(csv_files, key=lambda x: os.path.getctime(os.path.join('data', x)))
+            csv_path = os.path.join('data', latest_csv)
+
+            # Vérifier si c'est un fichier auto-téléchargé récent
+            if latest_csv.startswith('gold_history_auto_'):
+                logger.info(f"🎯 Utilisation données fraîches auto-téléchargées: {latest_csv}")
+            else:
+                logger.info(f"📊 Utilisation du fichier: {latest_csv}")
+
+            # Lancer le réentraînement via subprocess
+            result = subprocess.run([
+                'python', 'train_from_csv.py', csv_path
+            ], capture_output=True, text=True, cwd=os.getcwd())
+
+            if result.returncode == 0:
+                logger.info("✅ Réentraînement automatique terminé avec succès!")
+                self.last_retrain_time = datetime.now()
+                self.trades_since_retrain = 0
+
+                # Recharger le modèle mis à jour
+                if self.ml_model.load_model():
+                    logger.info("🔄 Modèle mis à jour chargé!")
+                else:
+                    logger.warning("⚠️ Impossible de recharger le modèle mis à jour")
+
+            else:
+                logger.error(f"❌ Échec réentraînement: {result.stderr}")
+
+        except Exception as e:
+            logger.error(f"❌ Erreur réentraînement automatique: {e}")
+        finally:
+            self.is_retraining = False
+
     def run(self):
-        """Lancer le bot"""
+        """Lancer le bot avec réentraînement automatique"""
         logger.info("\n" + "="*70)
-        logger.info("🚀 BOT DE TRADING GOLD")
+        logger.info("🚀 BOT DE TRADING GOLD - AVEC RÉENTRAÎNEMENT AUTO")
         logger.info("="*70)
         logger.info(f"Mode       : {self.config['trading']['mode'].upper()}")
         logger.info(f"Symbole    : {self.config['mt5']['symbol']}")
         logger.info(f"Timeframe  : {self.config['strategy']['timeframe']}")
         logger.info(f"ML         : Vos modèles entraînés ✅")
         logger.info(f"Avancé     : {'ACTIF' if self.use_advanced_features else 'Standard'}")
+        logger.info(f"Auto-Train : {'ACTIF' if self.auto_retrain_enabled else 'Désactivé'}")
+        if self.auto_retrain_enabled:
+            logger.info(f"  Intervalle: {self.retrain_interval_hours}h | Min Trades: {self.retrain_min_trades}")
+        logger.info(f"Auto-Data  : {'ACTIF' if self.auto_download_enabled else 'Désactivé'}")
+        if self.auto_download_enabled:
+            logger.info(f"  Intervalle: {self.download_interval_hours}h | Données: {self.download_candles_count} bougies {self.download_timeframe}")
         logger.info("="*70 + "\n")
 
         if not self.connect():
@@ -619,11 +776,38 @@ class GoldTradingBot:
                     if len(self.open_positions) > 0:
                         self.monitor_positions()
 
+                # Vérifier téléchargement automatique de données
+                if self.should_download_data() and not self.is_downloading:
+                    logger.info("🎯 Conditions réunies pour téléchargement automatique de données")
+                    self.start_background_download()
+
+                # Vérifier réentraînement automatique
+                if self.should_retrain() and not self.is_retraining:
+                    logger.info("🎯 Conditions réunies pour réentraînement automatique")
+                    self.start_background_retraining()
+
                 # Stats toutes les 30 min
                 if now.minute in [0, 30] and now.second < 30:
                     self.print_stats()
                     if self.risk_manager:
                         self.risk_manager.print_risk_stats()
+
+                    # Afficher statut réentraînement
+                    if self.is_retraining:
+                        logger.info("🔄 Réentraînement automatique en cours...")
+                    elif self.auto_retrain_enabled:
+                        next_retrain = "Jamais" if self.last_retrain_time is None else \
+                                     (self.last_retrain_time + timedelta(hours=self.retrain_interval_hours)).strftime('%H:%M')
+                        logger.info(f"⏰ Prochain réentraînement: {next_retrain} | Trades depuis dernier: {self.trades_since_retrain}")
+
+                    # Afficher statut téléchargement
+                    if self.is_downloading:
+                        logger.info("📥 Téléchargement automatique de données en cours...")
+                    elif self.auto_download_enabled:
+                        next_download = "Jamais" if self.last_download_time is None else \
+                                      (self.last_download_time + timedelta(hours=self.download_interval_hours)).strftime('%H:%M')
+                        logger.info(f"📊 Prochain téléchargement: {next_download}")
+
                     time.sleep(30)
 
                 time.sleep(10)

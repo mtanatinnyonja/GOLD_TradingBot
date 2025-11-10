@@ -31,6 +31,7 @@
 - 🌍 **Market Intelligence** : Corrélations (DXY, Oil, VIX) si disponible
 - 📰 **Détection de News** : Arrêt automatique avant événements majeurs
 - 🔄 **Auto-Amélioration** : Le bot apprend de ses échecs et s'améliore seul
+- 🔄 **Réentraînement Automatique** : Modèles mis à jour automatiquement en arrière-plan
 
 ### ⚙️ **Simplicité d'Usage**
 - ⚙️ **Ultra Simple** : UN SEUL point d'entrée (`START_BOT.bat`)
@@ -210,7 +211,48 @@ LSTM_Model(
 )
 ```
 
-### 🎯 **Système d'Apprentissage des Échecs**
+### 🔄 **Réentraînement Automatique (NOUVEAU)**
+
+Le bot peut maintenant se réentraîner automatiquement en arrière-plan pendant le trading :
+
+```yaml
+auto_retraining:
+  enabled: true                    # Activer le réentraînement automatique
+  retrain_interval_hours: 24       # Réentraînement toutes les 24h
+  retrain_min_trades: 10           # OU après 10 trades minimum
+  max_retrain_per_day: 2           # Maximum 2 réentraînement/jour
+  skip_if_trading_active: false    # Ne pas réentraîner si positions ouvertes
+  
+  # Téléchargement automatique de données (NOUVEAU)
+  auto_download_data: true         # Télécharger automatiquement plus de données
+  download_interval_hours: 12      # Télécharger toutes les 12h
+  download_candles_count: 50000    # 50k bougies = ~1 an de données H1
+  download_timeframe: "H1"         # Timeframe pour les nouvelles données
+```
+
+**Avantages :**
+- 🔄 **Amélioration Continue** : Modèles toujours à jour avec les dernières données
+- 🤖 **Trading Simultané** : Réentraînement en arrière-plan sans interruption du trading
+- 📊 **Adaptation Marché** : S'adapte automatiquement aux changements de volatilité
+- 💾 **Sauvegarde Automatique** : Modèles précédents sauvegardés automatiquement
+- 📥 **Données Fraîches** : Téléchargement automatique de nouvelles données toutes les 12h
+
+**Fonctionnement :**
+1. **Téléchargement Auto** : Toutes les 12h, téléchargement de 50k nouvelles bougies
+2. **Réentraînement Intelligent** : Se déclenche sur temps OU nombre de trades
+3. **Thread Séparé** : Réentraînement en arrière-plan sans interrompre le trading
+4. **Rechargement Auto** : Modèles mis à jour sans redémarrage du bot
+
+**Fichiers générés automatiquement :**
+```
+data/
+├── gold_history_20251110_210830.csv    # Vos données initiales
+├── gold_history_auto_20251110_220000.csv  # Auto-téléchargé 10/11 22:00
+├── gold_history_auto_20251111_100000.csv  # Auto-téléchargé 11/11 10:00
+└── gold_history_auto_20251111_220000.csv  # Auto-téléchargé 11/11 22:00
+```
+
+### 🧠 **Système d'Apprentissage des Échecs**
 ```python
 # Auto-amélioration révolutionnaire
 FailureLearner(

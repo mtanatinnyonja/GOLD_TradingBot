@@ -220,6 +220,32 @@ advanced_ai:
   lstm_weight: 0.3  # 30% IA LSTM + 70% ML classique
   ensemble_min_confidence: 0.6  # Confiance minimum ensemble
 
+# Réentraînement automatique du modèle ML
+auto_retraining:
+  enabled: true  # Activer le réentraînement automatique en arrière-plan
+  
+  # Conditions de déclenchement
+  retrain_interval_hours: 24  # Réentraîner toutes les 24 heures
+  retrain_min_trades: 10  # OU après 10 trades minimum
+  
+  # Paramètres de sécurité
+  max_retrain_per_day: 2  # Maximum 2 réentraînement par jour
+  skip_if_trading_active: false  # Ne pas réentraîner si positions ouvertes
+  
+  # Utilisation des données
+  use_latest_csv_only: true  # Utiliser seulement le dernier fichier CSV
+  keep_model_backup: true  # Garder une sauvegarde du modèle précédent
+  
+  # Téléchargement automatique de données
+  auto_download_data: true  # Télécharger automatiquement plus de données
+  download_interval_hours: 12  # Télécharger toutes les 12 heures
+  download_candles_count: 50000  # Nombre de bougies à télécharger (50k = ~1 an)
+  download_timeframe: "H1"  # Timeframe pour les nouvelles données
+  
+  # Notifications
+  notify_on_retrain: true  # Notifier lors du réentraînement
+  notify_on_failure: true  # Notifier en cas d'échec
+
 # Apprentissage des échecs (Auto-amélioration)
 failure_learning:
   enabled: true  # Activer l'apprentissage des échecs
