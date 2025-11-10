@@ -189,7 +189,7 @@ trading:
 
 ---
 
-## � Intelligence Artificielle Révolutionnaire
+## 🤖 Intelligence Artificielle Révolutionnaire
 
 ### 🤖 **Ensemble Learning (Modèle Principal)**
 ```python
