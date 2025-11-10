@@ -337,11 +337,11 @@ class AdvancedTradingMLModel:
             joblib.dump(self.scaler, f"{self.model_path}scaler_advanced_latest.pkl")
 
             # Sauvegarder features
-            with open(f"{self.model_path}features_advanced.txt", 'w') as f:
+            with open(f"{self.model_path}features_advanced.txt", 'w', encoding='utf-8') as f:
                 f.write('\n'.join(self.feature_columns))
 
             # Sauvegarder métriques
-            with open(f"{self.model_path}metrics_advanced_{timestamp}.txt", 'w') as f:
+            with open(f"{self.model_path}metrics_advanced_{timestamp}.txt", 'w', encoding='utf-8') as f:
                 for key, value in self.training_metrics.items():
                     f.write(f"{key}: {value}\n")
 
@@ -367,7 +367,7 @@ class AdvancedTradingMLModel:
             self.model = joblib.load(model_file)
             self.scaler = joblib.load(scaler_file)
 
-            with open(f"{self.model_path}features_advanced.txt", 'r') as f:
+            with open(f"{self.model_path}features_advanced.txt", 'r', encoding='utf-8') as f:
                 self.feature_columns = [line.strip() for line in f.readlines()]
 
             self.is_trained = True
