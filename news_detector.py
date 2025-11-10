@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timedelta
 import pytz
 import logging
+import time
 from typing import List, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -41,31 +42,51 @@ class EconomicNewsDetector:
         # Cache des news
         self.news_cache = []
         self.last_update = None
+        self.last_api_call = None  # Pour éviter spam API
+        self.min_api_interval = 300  # 5 minutes minimum entre appels
         
     def fetch_economic_calendar(self) -> List[Dict]:
         """
-        Récupérer le calendrier économique
+        Récupérer le calendrier économique avec protection anti-spam
         
         Returns:
             Liste des événements économiques
         """
         try:
+            # Vérifier si on peut faire un appel API
+            now = datetime.now()
+            if self.last_api_call is not None:
+                time_since_last = (now - self.last_api_call).total_seconds()
+                if time_since_last < self.min_api_interval:
+                    logger.debug(f"⏳ API limitée, utilisation cache (dernier appel: {time_since_last:.0f}s)")
+                    return self.news_cache
+            
             # API ForexFactory (gratuite)
             url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
             
+            logger.debug(f"🔍 Appel API calendrier économique...")
             response = requests.get(url, timeout=10)
+            self.last_api_call = now
             
             if response.status_code == 200:
                 data = response.json()
+                self.news_cache = data  # Mettre en cache
                 logger.info(f"✅ Calendrier économique récupéré : {len(data)} événements")
                 return data
+                
+            elif response.status_code == 429:
+                logger.warning(f"⚠️ API limitée (429) - utilisation cache pour 10min")
+                # Augmenter temporairement l'intervalle
+                self.min_api_interval = 600  # 10 minutes
+                return self.news_cache
+                
             else:
                 logger.warning(f"⚠️ Erreur API calendrier : {response.status_code}")
-                return []
+                return self.news_cache  # Utiliser cache en cas d'erreur
                 
         except Exception as e:
             logger.error(f"❌ Erreur récupération calendrier : {e}")
-            return []
+            return self.news_cache  # Utiliser cache en cas d'erreur
     
     def parse_event(self, event: Dict) -> Optional[Dict]:
         """

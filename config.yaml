@@ -119,6 +119,10 @@ strategy:
 news:
   enabled: true  # Activer la détection des news
   
+  # Protection API (éviter erreur 429)
+  min_api_interval_sec: 300  # 5 minutes minimum entre appels API
+  disable_on_rate_limit: true  # Désactiver temporairement si trop d'erreurs 429
+  
   # Arrêt du trading avant/après news
   stop_before_news_min: 15  # Arrêter 15 min avant une news importante
   stop_after_news_min: 30  # Attendre 30 min après la news
