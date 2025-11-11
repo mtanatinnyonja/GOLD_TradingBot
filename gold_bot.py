@@ -422,6 +422,18 @@ class GoldTradingBot:
             final_direction = direction_batch
             final_confidence = confidence_batch
 
+            # 🔄 S'assurer que final_confidence est un nombre
+            if isinstance(final_confidence, str):
+                import re
+                match = re.search(r'(\d+\.\d+)', final_confidence)
+                if match:
+                    final_confidence = float(match.group(1))
+                else:
+                    logger.warning(f"⚠️ Impossible d'extraire confiance de: {final_confidence}")
+                    return None
+            elif not isinstance(final_confidence, (int, float)):
+                final_confidence = float(final_confidence) if final_confidence is not None else 0.5
+
             if online_signal is not None:
                 online_direction = "CALL" if online_signal == 1 else "SELL"
 
@@ -437,16 +449,6 @@ class GoldTradingBot:
             should_trade = final_confidence >= min_confidence
             if not should_trade:
                 return None
-
-            # Extraire la valeur numérique de confiance si c'est une string
-            if isinstance(confidence_ml, str):
-                import re
-                match = re.search(r'(\d+\.\d+)', confidence_ml)
-                if match:
-                    confidence_ml = float(match.group(1))
-                else:
-                    logger.warning(f"⚠️ Impossible d'extraire confiance de: {confidence_ml}")
-                    return None
 
             # === AMÉLIORATION: IA Avancée ===
             if self.ai_model:
