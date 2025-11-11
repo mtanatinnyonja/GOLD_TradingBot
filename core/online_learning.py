@@ -13,7 +13,7 @@ Le bot utilise actuellement seulement le batch training (AdvancedTradingMLModel)
 
 import pandas as pd
 import numpy as np
-from sklearn.ensemble import SGDClassifier
+from sklearn.linear_model import SGDClassifier
 from sklearn.preprocessing import StandardScaler
 import joblib
 import logging
