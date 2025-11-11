@@ -6,11 +6,17 @@ Grid search pour trouver les meilleurs paramètres
 import yaml
 import logging
 import itertools
+import sys
+import os
 from pathlib import Path
 import pandas as pd
-from technical_indicators import TechnicalIndicators
-from advanced_ml_model import AdvancedTradingMLModel
-from backtester_advanced import AdvancedBacktester, WalkForwardValidator
+
+# Ajouter le parent directory au path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core.technical_indicators import TechnicalIndicators
+from core.advanced_ml_model import AdvancedTradingMLModel
+from tools.backtester_advanced import AdvancedBacktester, WalkForwardValidator
 
 logger = logging.getLogger(__name__)
 

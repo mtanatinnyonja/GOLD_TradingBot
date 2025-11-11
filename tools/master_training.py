@@ -10,13 +10,16 @@ from pathlib import Path
 import pandas as pd
 from datetime import datetime
 
+# Ajouter le parent directory au path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 # Imports locaux
-from train_from_csv import TrainingPipeline, create_sample_csv
-from advanced_ml_model import AdvancedTradingMLModel
-from backtester_advanced import AdvancedBacktester, WalkForwardValidator
-from optimize_strategy import StrategyOptimizer, BenchmarkSuite
+from tools.train_from_csv import TrainingPipeline, create_sample_csv
+from core.advanced_ml_model import AdvancedTradingMLModel
+from tools.backtester_advanced import AdvancedBacktester, WalkForwardValidator
+from tools.optimize_strategy import StrategyOptimizer, BenchmarkSuite
 import yaml
-from technical_indicators import TechnicalIndicators
+from core.technical_indicators import TechnicalIndicators
 
 # Setup logging
 logging.basicConfig(

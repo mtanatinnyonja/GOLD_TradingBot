@@ -7,10 +7,15 @@ import pandas as pd
 import numpy as np
 import logging
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
-from technical_indicators import TechnicalIndicators
-from advanced_ml_model import AdvancedTradingMLModel
+
+# Ajouter le parent directory au path pour les imports
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core.technical_indicators import TechnicalIndicators
+from core.advanced_ml_model import AdvancedTradingMLModel
 import yaml
 
 # Configuration du logging

@@ -6,9 +6,15 @@ Script de réentraînement rapide du modèle ML avec les nouvelles features
 
 import logging
 import yaml
-from mt5_connector import MT5Connector
-from technical_indicators import TechnicalIndicators
-from advanced_ml_model import AdvancedTradingMLModel
+import sys
+import os
+
+# Ajouter le parent directory au path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core.mt5_connector import MT5Connector
+from core.technical_indicators import TechnicalIndicators
+from core.advanced_ml_model import AdvancedTradingMLModel
 
 logging.basicConfig(
     level=logging.INFO,
