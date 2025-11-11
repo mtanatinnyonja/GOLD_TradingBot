@@ -264,13 +264,7 @@ class TradingDashboard:
                             ])
                         ], style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
                     ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-                ], style={'marginBottom': '20px'}),
-
-                # Alertes et notifications
-                html.Div([
-                    html.H3("🚨 Alertes & Notifications", style={'textAlign': 'center'}),
-                    html.Div(id='alerts-section', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                ])
+                ], style={'marginBottom': '20px'})
             ], style={'marginBottom': '30px'}),
 
             # Section Logs (collapsible)
@@ -319,7 +313,6 @@ class TradingDashboard:
              Output('training-status', 'children'),
              Output('model-performance-graph', 'figure'),
              Output('system-status', 'children'),
-             Output('alerts-section', 'children'),
              Output('logs-viewer', 'value')],
             [Input('interval-component', 'n_intervals')]
         )
@@ -397,16 +390,13 @@ class TradingDashboard:
                 # Status système
                 system_status = self._create_system_status()
 
-                # Section alertes
-                alerts_section = self._create_alerts_section()
-
                 # Contenu des logs
                 logs_content = self._get_logs_content()
 
                 return (balance_text, profit_text, profit_style, winrate_text,
                         trades_text, performance_fig, positions_table, trades_history,
                         model_metrics, training_status, model_perf_fig,
-                        system_status, alerts_section, logs_content)
+                        system_status, logs_content)
 
             except Exception as e:
                 logger.error(f"Erreur mise à jour dashboard: {e}")
@@ -430,7 +420,6 @@ class TradingDashboard:
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         empty_model_fig,
-                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         "Chargement des logs...")
 
@@ -996,15 +985,27 @@ class TradingDashboard:
             return html.Div("Erreur chargement métriques")
 
     def _create_training_status(self):
-        """Créer l'affichage du status d'entraînement"""
+        """Créer l'affichage du status d'entraînement avec statistiques en temps réel"""
         try:
             # Vérifier si un entraînement est en cours
             training_lock = 'models/training.lock'
             is_training = os.path.exists(training_lock)
 
+            # Lire le fichier de progression si l'entraînement est en cours
+            training_progress = None
+            if is_training and os.path.exists('models/training_progress.json'):
+                try:
+                    with open('models/training_progress.json', 'r') as f:
+                        training_progress = json.load(f)
+                except:
+                    pass
+
             # Dernière date d'entraînement
             report_file = 'models/models_report.json'
             last_training = "Jamais"
+            total_trainings = 0
+            avg_accuracy = 0
+            best_accuracy = 0
 
             # Status d'entraînement
             report = {}
@@ -1016,41 +1017,94 @@ class TradingDashboard:
                         # Convertir en datetime et formater
                         dt = datetime.fromisoformat(report['generated_at'].replace('Z', '+00:00'))
                         last_training = dt.strftime('%d/%m/%Y %H:%M')
+
+                    # Calculer statistiques d'entraînement
+                    models = report.get('models', {})
+                    total_trainings = len(models)
+                    if models:
+                        accuracies = [m.get('metrics', {}).get('test_accuracy', 0) for m in models.values()]
+                        avg_accuracy = sum(accuracies) / len(accuracies) if accuracies else 0
+                        best_accuracy = max(accuracies) if accuracies else 0
+
                 except Exception as e:
                     logger.warning(f"Erreur lecture rapport modèles: {e}")
 
+            # Vérifier auto-retraining
+            auto_retrain_enabled = self.config.get('auto_retraining', {}).get('enabled', False)
+            retrain_interval = self.config.get('auto_retraining', {}).get('retrain_interval_hours', 24)
+
             status_display = html.Div([
+                # Status principal
                 html.Div([
-                    html.Span("Status: ", style={'fontWeight': 'bold'}),
+                    html.Span("🤖 Status Entraînement: ", style={'fontWeight': 'bold', 'fontSize': '14px'}),
                     html.Span(
-                        "🟢 En cours" if is_training else "🔴 Arrêté",
-                        style={'color': '#27ae60' if is_training else '#e74c3c'}
+                        "🟢 EN COURS" if is_training else ("🔵 AUTO (actif)" if auto_retrain_enabled else "🔴 Arrêté"),
+                        style={'color': '#27ae60' if is_training else ('#3498db' if auto_retrain_enabled else '#e74c3c'), 'fontWeight': 'bold'}
                     )
-                ], style={'marginBottom': '10px'}),
+                ], style={'marginBottom': '15px', 'padding': '10px', 'backgroundColor': '#f8f9fa', 'borderRadius': '5px'}),
 
+                # Progression en temps réel si entraînement en cours
                 html.Div([
-                    html.Span("Dernier Entraînement: ", style={'fontWeight': 'bold'}),
+                    html.Div([
+                        html.Span("📊 Progression: ", style={'fontWeight': 'bold'}),
+                        html.Span(f"Epoch {training_progress.get('current_epoch', 0)}/{training_progress.get('total_epochs', 0)}",
+                                 style={'color': '#e67e22'})
+                    ], style={'marginBottom': '5px'}),
+                    html.Div([
+                        html.Span("📈 Précision actuelle: ", style={'fontWeight': 'bold'}),
+                        html.Span(f"{training_progress.get('current_accuracy', 0):.2%}", style={'color': '#27ae60'})
+                    ], style={'marginBottom': '5px'}),
+                    html.Div([
+                        html.Span("⏱️ Temps écoulé: ", style={'fontWeight': 'bold'}),
+                        html.Span(f"{training_progress.get('elapsed_time', '0s')}", style={'color': '#9b59b6'})
+                    ])
+                ], style={'marginBottom': '15px', 'padding': '10px', 'backgroundColor': '#fff3cd', 'borderRadius': '5px'}) if training_progress else html.Div(),
+
+                # Statistiques globales
+                html.Div([
+                    html.Span("📅 Dernier Entraînement: ", style={'fontWeight': 'bold'}),
                     html.Span(last_training, style={'color': '#3498db'})
-                ], style={'marginBottom': '10px'}),
+                ], style={'marginBottom': '8px'}),
 
                 html.Div([
-                    html.Span("Modèles Disponibles: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{len(report.get('models', {}))}", style={'color': '#e67e22'})
-                ], style={'marginBottom': '20px'}),
+                    html.Span("🔢 Total Entraînements: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{total_trainings}", style={'color': '#e67e22'})
+                ], style={'marginBottom': '8px'}),
+
+                html.Div([
+                    html.Span("📊 Précision Moyenne: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{avg_accuracy:.1%}", style={'color': '#3498db'})
+                ], style={'marginBottom': '8px'}),
+
+                html.Div([
+                    html.Span("🏆 Meilleure Précision: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{best_accuracy:.1%}", style={'color': '#27ae60'})
+                ], style={'marginBottom': '15px'}),
+
+                # Info auto-retraining
+                html.Div([
+                    html.Span("♻️ Auto-Retraining: ", style={'fontWeight': 'bold'}),
+                    html.Span(
+                        f"Actif (toutes les {retrain_interval}h)" if auto_retrain_enabled else "Désactivé",
+                        style={'color': '#3498db' if auto_retrain_enabled else '#95a5a6'}
+                    )
+                ], style={'marginBottom': '20px', 'padding': '8px', 'backgroundColor': '#d1ecf1' if auto_retrain_enabled else '#f8d7da', 'borderRadius': '5px'}),
 
                 # Boutons d'action
                 html.Div([
                     html.Button(
-                        "🔄 Lancer Entraînement",
+                        "🔄 Lancer Entraînement Manuel",
                         id='start-training-btn',
+                        disabled=is_training,
                         style={
-                            'backgroundColor': '#3498db',
+                            'backgroundColor': '#3498db' if not is_training else '#95a5a6',
                             'color': 'white',
                             'border': 'none',
-                            'padding': '10px 20px',
+                            'padding': '10px 15px',
                             'borderRadius': '5px',
-                            'cursor': 'pointer',
-                            'marginRight': '10px'
+                            'cursor': 'pointer' if not is_training else 'not-allowed',
+                            'marginRight': '10px',
+                            'marginBottom': '10px'
                         }
                     ),
                     html.Button(
@@ -1060,9 +1114,10 @@ class TradingDashboard:
                             'backgroundColor': '#27ae60',
                             'color': 'white',
                             'border': 'none',
-                            'padding': '10px 20px',
+                            'padding': '10px 15px',
                             'borderRadius': '5px',
-                            'cursor': 'pointer'
+                            'cursor': 'pointer',
+                            'marginBottom': '10px'
                         }
                     )
                 ])
@@ -1357,62 +1412,6 @@ class TradingDashboard:
             logger.error(f"Erreur création contrôles: {e}")
             return html.Div("Erreur chargement contrôles")
 
-    def _create_alerts_section(self):
-        """Créer la section des alertes"""
-        try:
-            alerts = []
-
-            # Vérifier les échecs récents
-            failures_file = 'logs/trading_failures.json'
-            if os.path.exists(failures_file):
-                try:
-                    with open(failures_file, 'r') as f:
-                        failures = json.load(f)
-                    if failures:
-                        recent_failures = len([f for f in failures if datetime.fromisoformat(f.get('timestamp', '2020-01-01')).date() == datetime.now().date()])
-                        if recent_failures > 0:
-                            alerts.append(html.Div([
-                                html.Span("⚠️ ", style={'color': '#f39c12', 'fontSize': '18px'}),
-                                html.Span(f"{recent_failures} échec(s) de trading aujourd'hui", style={'color': '#f39c12'})
-                            ], style={'marginBottom': '10px'}))
-                except:
-                    pass
-
-            # Vérifier les news à venir (si news_detector existe)
-            try:
-                from news_detector import NewsDetector
-                news_detector = NewsDetector(self.config)
-                upcoming_news = news_detector.get_upcoming_high_impact_news(hours_ahead=24)
-
-                if upcoming_news:
-                    alerts.append(html.Div([
-                        html.Span("📰 ", style={'color': '#3498db', 'fontSize': '18px'}),
-                        html.Span(f"{len(upcoming_news)} news importante(s) dans les 24h", style={'color': '#3498db'})
-                    ], style={'marginBottom': '10px'}))
-            except ImportError:
-                pass
-            except Exception as e:
-                logger.warning(f"Erreur chargement news: {e}")
-
-            # Alerte si pas d'alertes
-            if not alerts:
-                alerts.append(html.Div([
-                    html.Span("✅ ", style={'color': '#27ae60', 'fontSize': '18px'}),
-                    html.Span("Aucune alerte active", style={'color': '#27ae60'})
-                ]))
-
-            # Alerte si mode test (pas de données MT5 réelles)
-            if not ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)):
-                alerts.append(html.Div([
-                    html.Span("⚠️ ", style={'color': '#f39c12', 'fontSize': '18px'}),
-                    html.Span("Mode test actif - Pas de données MT5 réelles", style={'color': '#f39c12'})
-                ], style={'marginBottom': '10px'}))
-
-            return html.Div(alerts)
-
-        except Exception as e:
-            logger.error(f"Erreur création alertes: {e}")
-            return html.Div("Erreur chargement alertes")
 
     def _get_logs_content(self):
         """Récupérer le contenu des logs récents"""
