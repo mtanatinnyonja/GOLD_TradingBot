@@ -1,6 +1,14 @@
 """
 Online Learning - Apprentissage Continu en Temps Réel
 Le bot apprend de chaque trade immédiatement
+
+⚠️ TODO: Ce module est prêt mais NON UTILISÉ actuellement par gold_bot.py
+Pour activer l'apprentissage online en temps réel:
+1. Importer dans gold_bot.py: from core.online_learning import OnlineLearningModel
+2. Initialiser après ML model: self.online_model = OnlineLearningModel(config)
+3. Appeler après chaque trade: self.online_model.learn_from_trade(...)
+
+Le bot utilise actuellement seulement le batch training (AdvancedTradingMLModel)
 """
 
 import pandas as pd
