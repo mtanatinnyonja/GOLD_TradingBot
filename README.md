@@ -13,6 +13,29 @@
 
 ---
 
+## 🆕 **NOUVELLES FONCTIONNALITÉS** (Nov 2025)
+
+### 📱 **Notifications Telegram** - Alertes temps réel sur votre téléphone !
+- ✅ Ouverture/fermeture de trades
+- ✅ Résumé journalier automatique
+- ✅ Alertes erreurs critiques
+- 📖 **[Guide d'activation](TELEGRAM_SETUP.md)** (5 minutes)
+
+### 🌐 **Dashboard Web** - Interface visuelle moderne !
+- ✅ Graphiques de performance en direct
+- ✅ Monitoring positions temps réel
+- ✅ Statistiques complètes (win rate, profit, etc.)
+- 🚀 **Accès** : `http://127.0.0.1:8050` (auto-ouvert au démarrage)
+
+### 🔧 **Support Multi-Brokers** - Compatible XM, IC Markets, FTMO, etc.
+- ✅ Détection automatique symbole GOLD
+- ✅ Support `XAUUSD`, `XAUUSD.a` (XM), `GOLD`, etc.
+- ✅ Aucune configuration nécessaire
+
+**📖 [Voir toutes les nouveautés](NOUVELLES_FONCTIONNALITES.md)**
+
+---
+
 ## 🎯 Fonctionnalités
 
 ### 🧠 **Intelligence Artificielle Révolutionnaire**

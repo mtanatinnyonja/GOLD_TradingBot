@@ -18,7 +18,7 @@ class MT5Connector:
     def __init__(self, config):
         """
         Initialisation du connecteur MT5
-        
+
         Args:
             config: Configuration MT5
         """
@@ -26,6 +26,17 @@ class MT5Connector:
         self.symbol = config.get('symbol', 'XAUUSD')
         self.is_connected = False
         self.account_info = None
+
+        # Liste des variantes de symboles GOLD (pour compatibilité multi-brokers)
+        self.gold_symbols = [
+            'XAUUSD',     # Standard (IC Markets, FTMO, etc.)
+            'XAUUSD.a',   # XM suffix
+            'XAUUSD.',    # Certains brokers
+            'GOLD',       # Alias commun
+            'GOLD.',      # Avec point
+            'XAU/USD',    # Format slash
+            'XAUUSD#',    # Avec hashtag
+        ]
         
     def connect(self, login=None, password=None, server=None):
         """
@@ -67,21 +78,73 @@ class MT5Connector:
             
             logger.info(f"💰 Solde : {self.account_info.balance} {self.account_info.currency}")
             logger.info(f"📊 Levier : 1:{self.account_info.leverage}")
-            
-            # Vérifier que le symbole existe
-            if not mt5.symbol_select(self.symbol, True):
-                logger.error(f"❌ Symbole {self.symbol} non disponible")
+
+            # Détection intelligente du symbole GOLD (compatibilité multi-brokers)
+            detected_symbol = self._detect_gold_symbol()
+
+            if not detected_symbol:
+                logger.error(f"❌ Aucun symbole GOLD trouvé sur ce broker")
+                logger.info("💡 Symboles testés: " + ", ".join(self.gold_symbols))
                 return False
-            
+
+            # Utiliser le symbole détecté
+            self.symbol = detected_symbol
             self.is_connected = True
             logger.info(f"✅ Prêt à trader {self.symbol}")
-            
+
             return True
             
         except Exception as e:
             logger.error(f"❌ Erreur connexion MT5 : {e}")
             return False
     
+    def _detect_gold_symbol(self):
+        """
+        Détecter automatiquement le symbole GOLD disponible sur le broker
+        Compatible avec XM, IC Markets, FTMO, etc.
+
+        Returns:
+            str: Symbole GOLD détecté, ou None si non trouvé
+        """
+        try:
+            # Test 1: Essayer le symbole par défaut d'abord
+            if mt5.symbol_select(self.symbol, True):
+                symbol_info = mt5.symbol_info(self.symbol)
+                if symbol_info and symbol_info.visible:
+                    logger.info(f"✅ Symbole détecté: {self.symbol} (config par défaut)")
+                    return self.symbol
+
+            # Test 2: Essayer toutes les variantes connues
+            logger.info("🔍 Recherche du symbole GOLD sur ce broker...")
+
+            for variant in self.gold_symbols:
+                if mt5.symbol_select(variant, True):
+                    symbol_info = mt5.symbol_info(variant)
+
+                    if symbol_info and symbol_info.visible:
+                        logger.info(f"✅ Symbole détecté: {variant}")
+                        return variant
+
+            # Test 3: Rechercher dans tous les symboles disponibles
+            logger.info("🔍 Recherche avancée dans tous les symboles...")
+            all_symbols = mt5.symbols_get()
+
+            if all_symbols:
+                for symbol in all_symbols:
+                    symbol_name = symbol.name
+                    # Chercher variations de XAU ou GOLD
+                    if ('XAU' in symbol_name.upper() or 'GOLD' in symbol_name.upper()):
+                        if mt5.symbol_select(symbol_name, True):
+                            logger.info(f"✅ Symbole GOLD trouvé: {symbol_name}")
+                            return symbol_name
+
+            logger.warning("⚠️ Aucun symbole GOLD trouvé")
+            return None
+
+        except Exception as e:
+            logger.error(f"Erreur détection symbole: {e}")
+            return None
+
     def disconnect(self):
         """Fermer la connexion MT5"""
         if self.is_connected:

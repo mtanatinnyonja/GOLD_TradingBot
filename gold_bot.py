@@ -46,6 +46,19 @@ try:
 except ImportError:
     SCALPING_AVAILABLE = False
 
+# Nouveaux modules (Telegram + Dashboard)
+try:
+    from telegram_notifier import TelegramNotifier
+    TELEGRAM_AVAILABLE = True
+except ImportError:
+    TELEGRAM_AVAILABLE = False
+
+try:
+    from web_dashboard import TradingDashboard
+    DASHBOARD_AVAILABLE = True
+except ImportError:
+    DASHBOARD_AVAILABLE = False
+
 
 class GoldTradingBot:
     """Bot de trading GOLD unifié - Version unique optimisée"""
@@ -75,6 +88,16 @@ class GoldTradingBot:
         # Failure analyzer (apprentissage des échecs)
         self.failure_analyzer = TradingFailureAnalyzer(self.config)
         logger.info("🔍 Analyseur d'échecs activé")
+
+        # Telegram Notifier (NOUVEAU)
+        self.telegram = None
+        if TELEGRAM_AVAILABLE and self.config.get('notifications', {}).get('enabled', False):
+            self.telegram = TelegramNotifier(self.config)
+
+        # Dashboard Web (NOUVEAU)
+        self.dashboard = None
+        if DASHBOARD_AVAILABLE and self.config.get('dashboard', {}).get('enabled', False):
+            self.dashboard = TradingDashboard(self.config, bot_instance=self)
 
         # === MODULES AVANCÉS (Améliorations optionnelles) ===
         self.ai_model = None
@@ -496,6 +519,8 @@ class GoldTradingBot:
                     'lots': lot_size,
                     'entry_time': datetime.now(),
                     'entry_price': entry_price,
+                    'take_profit': tp_price,
+                    'stop_loss': sl_price,
                     'confidence': signal['confidence'],
                     'signal': signal  # Sauvegarder le signal pour analyse future
                 }
@@ -503,6 +528,20 @@ class GoldTradingBot:
                 self.daily_trades += 1
                 self.total_trades += 1
                 self.trades_since_retrain += 1
+
+                # Notification Telegram - Trade ouvert
+                if self.telegram and self.config.get('notifications', {}).get('notify_trades_opened', True):
+                    trade_info = {
+                        'symbol': self.config['mt5']['symbol'],
+                        'direction': direction,
+                        'lots': lot_size,
+                        'entry_price': entry_price,
+                        'take_profit': tp_price,
+                        'stop_loss': sl_price,
+                        'risk_reward': tp_pips / sl_pips,
+                        'ml_confidence': signal['confidence']
+                    }
+                    self.telegram.send_trade_opened(trade_info)
 
                 return ticket
             else:
@@ -573,6 +612,23 @@ class GoldTradingBot:
             else:
                 self.losing_trades += 1
                 logger.info(f"❌ Position {ticket} | Perte: {profit:.2f} USD | Solde: {self.current_balance:.2f}")
+
+            # Notification Telegram - Trade fermé
+            if self.telegram and self.config.get('notifications', {}).get('notify_trades_closed', True):
+                duration = datetime.now() - position['entry_time']
+                exit_price = position['entry_price'] + (profit / position['lots'] / 10)  # Approximation
+
+                trade_info = {
+                    'symbol': self.config['mt5']['symbol'],
+                    'direction': position.get('direction', 'N/A'),
+                    'lots': position.get('lots', 0),
+                    'entry_price': position.get('entry_price', 0),
+                    'exit_price': exit_price,
+                    'profit': profit,
+                    'pips': profit / position.get('lots', 0.01) / 10,
+                    'duration': str(duration).split('.')[0]  # Format HH:MM:SS
+                }
+                self.telegram.send_trade_closed(trade_info)
 
         del self.open_positions[ticket]
 
@@ -747,6 +803,25 @@ class GoldTradingBot:
 
         logger.info("\n✅ Bot prêt à trader !")
         logger.info("Appuyez sur Ctrl+C pour arrêter\n")
+
+        # Lancer le dashboard web si activé
+        if self.dashboard:
+            self.dashboard.run_in_thread()
+            logger.info(f"🌐 Dashboard disponible: http://127.0.0.1:{self.config.get('dashboard', {}).get('port', 8050)}\n")
+
+        # Notification Telegram démarrage
+        if self.telegram and self.config.get('notifications', {}).get('notify_bot_start', True):
+            config_summary = {
+                'profile': self.config['trading'].get('capital_profile', 'N/A'),
+                'balance': self.current_balance,
+                'symbol': self.config['mt5']['symbol'],
+                'tp': self.config['strategy'].get('take_profit_pips', 0),
+                'sl': self.config['strategy'].get('stop_loss_pips', 0),
+                'max_daily_trades': self.config['strategy'].get('max_daily_trades', 0),
+                'mode': self.config['trading']['mode'].upper(),
+                'ai_enabled': 'Oui' if self.ai_model else 'Non'
+            }
+            self.telegram.send_bot_started(config_summary)
 
         self.is_running = True
         last_analysis_time = None

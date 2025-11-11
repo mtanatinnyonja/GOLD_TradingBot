@@ -284,12 +284,14 @@ trading_hours:
   end_hour: 23  # 23:00 GMT
   avoid_weekends: true
   
-# Dashboard
+# Dashboard Web (NOUVEAU - Suivi visuel en temps réel)
+# Interface web pour surveiller le bot en live
+# Accès: http://127.0.0.1:8050 après démarrage
 dashboard:
-  enabled: true
-  port: 8050
-  host: "127.0.0.1"  # Accessible uniquement localement
-  auto_open_browser: true
+  enabled: true  # true = lance le dashboard automatiquement
+  port: 8050  # Port du serveur web (8050 par défaut)
+  host: "127.0.0.1"  # Accessible uniquement localement (sécurité)
+  auto_open_browser: true  # Ouvrir navigateur automatiquement au démarrage
   
 # Logging
 logging:
@@ -297,8 +299,21 @@ logging:
   log_to_file: true
   log_file: "logs/trading_bot.log"
   
-# Notifications (optionnel)
+# Notifications Telegram (NOUVEAU - Alertes temps réel)
+# Pour activer:
+#   1. Créer un bot Telegram via @BotFather
+#   2. Obtenir votre token (ex: 123456789:ABCdefGHIjklMNOpqrsTUVwxyz)
+#   3. Obtenir votre chat_id (envoyez un message au bot puis https://api.telegram.org/bot<TOKEN>/getUpdates)
+#   4. Remplir les champs ci-dessous et mettre enabled: true
 notifications:
-  enabled: false
-  telegram_bot_token: ""
-  telegram_chat_id: ""
+  enabled: false  # Mettre true pour activer
+  telegram_bot_token: ""  # Token de votre bot Telegram
+  telegram_chat_id: ""    # Votre chat ID Telegram
+
+  # Types de notifications à envoyer
+  notify_trades_opened: true     # Notifier à l'ouverture d'un trade
+  notify_trades_closed: true     # Notifier à la fermeture d'un trade
+  notify_daily_summary: true     # Résumé journalier à 23:59
+  notify_bot_start: true         # Notifier au démarrage du bot
+  notify_bot_stop: true          # Notifier à l'arrêt du bot
+  notify_errors: true            # Notifier en cas d'erreur critique
