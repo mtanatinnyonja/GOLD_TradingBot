@@ -29,6 +29,7 @@ class AdvancedTradingMLModel:
         self.is_trained = False
         self.model_path = "models/"
         self.training_metrics = {}
+        self.scaler = None  # Scaler principal pour compatibilité
 
         os.makedirs(self.model_path, exist_ok=True)
 
@@ -290,22 +291,36 @@ class AdvancedTradingMLModel:
 
         X_last = X[-1:]
 
-        # Utiliser tous les scalers disponibles et moyenner
-        all_proba = []
-        for name, scaler in self.scalers.items():
-            try:
-                X_scaled = scaler.transform(X_last)
-                proba = self.ensemble_model.predict_proba(X_scaled)
-                all_proba.append(proba[0])
-            except Exception as e:
-                logger.warning(f"⚠️ Erreur scaler {name}: {e}")
-                continue
+        # 🔧 ROBUST SCALER HANDLING: Utiliser un scaler adaptatif
+        try:
+            # Essayer d'utiliser le scaler principal d'abord
+            if hasattr(self, 'scaler') and self.scaler is not None:
+                expected_features = getattr(self.scaler, 'n_features_in_', X_last.shape[1])
+                if X_last.shape[1] == expected_features:
+                    X_scaled = self.scaler.transform(X_last)
+                    proba = self.ensemble_model.predict_proba(X_scaled)
+                    ensemble_proba = proba[0]
+                else:
+                    # Dimensions incompatibles, créer scaler temporaire
+                    logger.warning(f"⚠️ Scaler principal: {X_last.shape[1]} features vs {expected_features} attendues")
+                    raise ValueError("Dimension mismatch")
+            else:
+                # Pas de scaler principal, créer un temporaire
+                raise ValueError("No main scaler")
 
-        if not all_proba:
-            return None, 0
+        except Exception as e:
+            logger.info(f"🔄 Création scaler adaptatif: {e}")
+            # Créer un scaler adapté aux données actuelles
+            from sklearn.preprocessing import StandardScaler
+            temp_scaler = StandardScaler()
+            temp_scaler.fit(X_last)  # Fit sur les données actuelles
+            X_scaled = temp_scaler.transform(X_last)
 
-        # Moyenne des prédictions de tous les scalers/modèles
-        ensemble_proba = np.mean(all_proba, axis=0)
+            # Sauvegarder ce scaler pour les futures prédictions
+            self.scaler = temp_scaler
+
+            proba = self.ensemble_model.predict_proba(X_scaled)
+            ensemble_proba = proba[0]
 
         # Prédiction finale
         prediction = 1 if ensemble_proba[1] > ensemble_proba[0] else 0

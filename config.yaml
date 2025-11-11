@@ -158,7 +158,7 @@ news:
   stop_before_news_min: 15
   update_interval_hours: 1
 notifications:
-  enabled: true
+  enabled: false
   notify_bot_start: true
   notify_bot_stop: true
   notify_daily_summary: true
@@ -191,7 +191,7 @@ trading:
     increase_step_seconds: 60
     initial_interval_seconds: 60
     max_interval_seconds: 60
-  capital_profile: micro
+  capital_profile: scalping  # 🔄 CHANGÉ: Mode scalping intelligent activé
   mode: demo
   platform: mt5
 trading_hours:

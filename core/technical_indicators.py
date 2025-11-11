@@ -4,7 +4,7 @@ Module pour calculer les indicateurs techniques
 
 import pandas as pd
 import numpy as np
-from ta.trend import EMAIndicator, MACD
+from ta.trend import EMAIndicator, MACD, ADXIndicator
 from ta.momentum import RSIIndicator
 from ta.volatility import BollingerBands, AverageTrueRange
 from ta.volume import VolumeWeightedAveragePrice
@@ -229,6 +229,17 @@ class TechnicalIndicators:
         )
         df['atr'] = atr.average_true_range()
         df['atr_percent'] = (df['atr'] / df['close']) * 100
+        
+        # Ajouter ADX (Average Directional Index)
+        adx = ADXIndicator(
+            df['high'],
+            df['low'],
+            df['close'],
+            window=self.config.get('adx_period', 14)
+        )
+        df['adx'] = adx.adx()
+        df['adx_pos'] = adx.adx_pos()
+        df['adx_neg'] = adx.adx_neg()
         
         return df
     

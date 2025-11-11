@@ -288,6 +288,9 @@ class GoldTradingBot:
                 self.winning_trades = stats.get('winning_trades', 0)
                 self.losing_trades = stats.get('losing_trades', 0)
                 self.trades_since_retrain = stats.get('trades_since_retrain', 0)
+                # 🔄 AJOUT: Restaurer statistiques journalières
+                self.daily_trades = stats.get('daily_trades', 0)
+                self.daily_profit = stats.get('daily_profit', 0.0)
 
                 # Restaurer les timestamps
                 if stats.get('last_retrain_time'):
@@ -312,6 +315,9 @@ class GoldTradingBot:
                 'winning_trades': self.winning_trades,
                 'losing_trades': self.losing_trades,
                 'trades_since_retrain': self.trades_since_retrain,
+                # 🔄 AJOUT: Statistiques journalières persistantes
+                'daily_trades': self.daily_trades,
+                'daily_profit': self.daily_profit,
                 'last_retrain_time': self.last_retrain_time.isoformat() if self.last_retrain_time else None,
                 'last_download_time': self.last_download_time.isoformat() if self.last_download_time else None,
                 'last_save': datetime.now().isoformat()
@@ -415,6 +421,127 @@ class GoldTradingBot:
 
             return True, "OK"
 
+    def _apply_scalping_filters(self, df):
+        """Appliquer les filtres intelligents de scalping"""
+        try:
+            latest = df.iloc[-1]
+            prev = df.iloc[-2] if len(df) > 1 else latest
+
+            # === FILTRE 1: ANALYSE DE TENDANCE ===
+            # EMA cross (21 vs 50)
+            ema_fast = latest.get('ema_fast', latest['close'])
+            ema_medium = latest.get('ema_medium', latest['close'])
+            ema_slow = latest.get('ema_slow', latest['close'])
+
+            # Tendance haussière: EMA21 > EMA50 et EMA50 > EMA200
+            bullish_trend = ema_fast > ema_medium > ema_slow
+            # Tendance baissière: EMA21 < EMA50 < EMA200
+            bearish_trend = ema_fast < ema_medium < ema_slow
+
+            if not (bullish_trend or bearish_trend):
+                logger.debug("⏭️  Pas de tendance claire (EMA)")
+                return False
+
+            # === FILTRE 2: ADX (force de tendance) ===
+            adx = latest.get('adx', 20)
+            if adx < 15:  # Tendance trop faible - SEUIL RÉDUIT
+                logger.debug(f"⏭️  Tendance trop faible (ADX: {adx:.1f})")
+                return False
+
+            # === FILTRE 3: CONVERGENCE D'INDICATEURS ===
+            rsi = latest.get('rsi', 50)
+            macd = latest.get('macd', 0)
+            macd_signal = latest.get('macd_signal', 0)
+            macd_hist = latest.get('macd_diff', 0)  # Correction: utiliser macd_diff
+
+            # Bollinger Bands
+            bb_upper = latest.get('bb_upper', latest['close'] * 1.02)
+            bb_lower = latest.get('bb_lower', latest['close'] * 0.98)
+            bb_middle = latest.get('bb_middle', latest['close'])
+            bb_width = latest.get('bb_width', 0.04)
+
+            # Pour CALL (achat): tendance haussière + confirmation
+            if bullish_trend:
+                # RSI pas en surachat (>70 = surachat)
+                if rsi > 70:
+                    logger.debug(f"⏭️  RSI suracheté ({rsi:.1f}) pour CALL")
+                    return False
+
+                # MACD positif et histogramme croissant
+                if macd < macd_signal or macd_hist < 0:
+                    logger.debug(f"⏭️  MACD négatif pour CALL (MACD: {macd:.4f}, Signal: {macd_signal:.4f})")
+                    return False
+
+                # Prix près du support (Bollinger inférieur)
+                if latest['close'] > bb_middle:
+                    logger.debug(f"⏭️  Prix trop haut pour CALL (close: {latest['close']:.2f}, BB_mid: {bb_middle:.2f})")
+                    return False
+
+            # Pour PUT (vente): tendance baissière + confirmation
+            elif bearish_trend:
+                # RSI pas en survente (<30 = survente)
+                if rsi < 30:
+                    logger.debug(f"⏭️  RSI survendu ({rsi:.1f}) pour PUT")
+                    return False
+
+                # MACD négatif et histogramme décroissant
+                if macd > macd_signal or macd_hist > 0:
+                    logger.debug(f"⏭️  MACD positif pour PUT (MACD: {macd:.4f}, Signal: {macd_signal:.4f})")
+                    return False
+
+                # Prix près de la résistance (Bollinger supérieur)
+                if latest['close'] < bb_middle:
+                    logger.debug(f"⏭️  Prix trop bas pour PUT (close: {latest['close']:.2f}, BB_mid: {bb_middle:.2f})")
+                    return False
+
+            # === FILTRE 4: VOLATILITÉ OPTIMALE ===
+            atr = latest.get('atr', 2.0)
+            atr_mean = df['atr'].tail(20).mean() if 'atr' in df.columns else 2.0
+
+            # Volatilité modérée (pas trop calme, pas trop agitée)
+            if atr < atr_mean * 0.3:  # Trop calme - SEUIL RÉDUIT
+                logger.debug(f"⏭️  Marché trop calme (ATR: {atr:.2f} < {atr_mean*0.3:.2f})")
+                return False
+            elif atr > atr_mean * 3.0:  # Trop volatil - SEUIL AUGMENTÉ
+                logger.debug(f"⏭️  Trop volatil (ATR: {atr:.2f} > {atr_mean*3.0:.2f})")
+                return False
+
+            # Bollinger Bands pas trop serrées (squeeze = faible volatilité)
+            if bb_width < 0.005:  # Bollinger squeeze - SEUIL RÉDUIT
+                logger.debug(f"⏭️  Bollinger squeeze (width: {bb_width:.4f})")
+                return False
+
+            # === FILTRE 5: TIMING DE MARCHÉ ===
+            current_hour = datetime.now().hour
+
+            # Éviter les heures de faible liquidité (22h-2h UTC = 0h-4h Paris)
+            if 22 <= current_hour <= 2:
+                logger.debug(f"⏭️  Faible liquidité (heure: {current_hour}h)")
+                return False
+
+            # Privilégier les heures de forte activité (8h-16h UTC = 10h-18h Paris)
+            high_activity = 8 <= current_hour <= 16
+
+            # === FILTRE 6: MOMENTUM ===
+            # Vérifier que le momentum va dans le sens de la tendance
+            close_change = (latest['close'] - prev['close']) / prev['close'] * 100
+
+            if bullish_trend and close_change < -0.1:  # Tendance up mais mouvement down - SEUIL RÉDUIT
+                logger.debug(f"⏭️  Momentum contre tendance UP ({close_change:.2f}%)")
+                return False
+            elif bearish_trend and close_change > 0.1:  # Tendance down mais mouvement up - SEUIL RÉDUIT
+                logger.debug(f"⏭️  Momentum contre tendance DOWN ({close_change:.2f}%)")
+                return False
+
+            # === VALIDATION RÉUSSIE ===
+            trend_direction = "HAUSSIÈRE" if bullish_trend else "BAISSIÈRE"
+            logger.info(f"🎯 Filtres scalping validés | Tendance: {trend_direction} | RSI: {rsi:.1f} | ATR: {atr:.2f}")
+            return True
+
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur filtres scalping: {e}")
+            return False  # En cas d'erreur, rejeter le signal
+
     def analyze_market(self):
         """Analyser le marché (mode hybride intelligent)"""
         try:
@@ -442,12 +569,19 @@ class GoldTradingBot:
             # 🔄 CALCUL ATR TÔT pour éviter l'erreur de variable non définie
             atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
 
-            # 🔄 RÉCUPÉRER PRIX BID/ASK TÔT pour éviter l'erreur de variable non définie
+            # Récupérer prix actuels pour les features online
             bid, ask = self.mt5.get_current_price()
+
+            # === FILTRES SCALPING INTELLIGENTS ===
+            if not self._apply_scalping_filters(df_with_indicators):
+                return None
 
             # === PRÉDICTION HYBRIDE (Batch + Online) ===
             min_confidence = self.config['model'].get('min_confidence', 0.60)
-            should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, min_confidence)
+            # 🔄 AUGMENTATION SEUIL CONFIANCE POUR SCALPING
+            scalping_min_confidence = max(min_confidence, 0.75)  # Au moins 75% pour scalping intelligent
+
+            should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, scalping_min_confidence)
 
             if not should_trade_batch:
                 # Pas de signal batch - silence complet en arrière-plan
@@ -499,7 +633,7 @@ class GoldTradingBot:
                     final_confidence = confidence_batch * 0.8  # -20% si désaccord
                     logger.info(f"   ⚠️ Désaccord ML/Online → Confiance ajustée: {final_confidence:.2%}")
 
-            should_trade = final_confidence >= min_confidence
+            should_trade = final_confidence >= scalping_min_confidence
             if not should_trade:
                 return None
 
@@ -533,9 +667,8 @@ class GoldTradingBot:
                 except:
                     pass
 
-            # Vérifier confiance minimum
-            min_confidence = self.config['model'].get('min_confidence', 0.60)
-            if final_confidence < min_confidence:
+            # Vérifier confiance minimum APRÈS tous les ajustements
+            if final_confidence < scalping_min_confidence:
                 return None
 
             # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF) - ATR déjà calculé plus haut
@@ -782,6 +915,10 @@ class GoldTradingBot:
                 }
                 self.telegram.send_trade_closed(trade_info)
 
+            # Sauvegarder dans l'historique persistant
+            trade_info['timestamp'] = datetime.now().isoformat()
+            self.save_trade_to_history(trade_info)
+
         del self.open_positions[ticket]
 
     def _extract_features_from_signal(self, signal):
@@ -972,6 +1109,40 @@ class GoldTradingBot:
         finally:
             self.is_retraining = False
 
+    def save_trade_to_history(self, trade_info):
+        """Sauvegarder un trade dans l'historique persistant"""
+        try:
+            # Créer le dossier logs s'il n'existe pas
+            os.makedirs('logs', exist_ok=True)
+            
+            history_file = 'logs/trades_history.json'
+            
+            # Charger l'historique existant
+            if os.path.exists(history_file):
+                with open(history_file, 'r', encoding='utf-8') as f:
+                    try:
+                        history = json.load(f)
+                    except json.JSONDecodeError:
+                        history = []
+            else:
+                history = []
+            
+            # Ajouter le nouveau trade
+            history.append(trade_info)
+            
+            # Garder seulement les 1000 derniers trades pour éviter un fichier trop gros
+            if len(history) > 1000:
+                history = history[-1000:]
+            
+            # Sauvegarder
+            with open(history_file, 'w', encoding='utf-8') as f:
+                json.dump(history, f, indent=2, default=str)
+            
+            logger.debug(f"💾 Trade sauvegardé dans l'historique: {trade_info.get('direction', 'N/A')} {trade_info.get('profit', 0):+.2f} USD")
+            
+        except Exception as e:
+            logger.error(f"❌ Erreur sauvegarde historique trade: {e}")
+
     def run(self):
         """Lancer le bot avec réentraînement automatique"""
         logger.info("\n" + "="*70)
@@ -1032,6 +1203,7 @@ class GoldTradingBot:
         last_monitoring_time = None
         last_market_analysis_time = None
         last_heartbeat_time = None  # Pour indicateur de vie
+        last_daily_reset = datetime.now().date()  # 🔄 AJOUT: Pour reset journalier
 
         # Afficher l'intervalle initial
         initial_interval = self._get_adaptive_interval()
@@ -1053,6 +1225,16 @@ class GoldTradingBot:
                     continue
 
                 now = datetime.now()
+
+                # 🔄 AJOUT: Reset statistiques journalières à minuit
+                if now.date() != last_daily_reset:
+                    logger.info(f"🌅 Nouveau jour détecté - Reset statistiques journalières")
+                    logger.info(f"   Hier: {self.daily_trades} trades, {self.daily_profit:+.2f} USD")
+                    self.daily_trades = 0
+                    self.daily_profit = 0.0
+                    last_daily_reset = now.date()
+                    # Sauvegarder immédiatement après reset
+                    self.save_persistent_stats()
 
                 # Analyse marché toutes les heures
                 if self.market_intel and (last_market_analysis_time is None or (now - last_market_analysis_time).seconds >= 3600):
