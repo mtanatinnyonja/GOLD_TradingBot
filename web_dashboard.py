@@ -436,9 +436,9 @@ class TradingDashboard:
 
     def _setup_button_callbacks(self):
         """Configurer les callbacks pour les boutons"""
-        global _dashboard_instance
+        # Note: Les callbacks sont définis avec self.app.callback au lieu de @_dashboard_instance
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('start-bot-btn', 'children'),
             [Input('start-bot-btn', 'n_clicks')]
         )
@@ -470,7 +470,7 @@ class TradingDashboard:
                     return "❌ Erreur démarrage"
             return "▶️ Démarrer Bot"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('stop-bot-btn', 'children'),
             [Input('stop-bot-btn', 'n_clicks')]
         )
@@ -498,7 +498,7 @@ class TradingDashboard:
                     return "❌ Erreur arrêt"
             return "⏹️ Arrêter Bot"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('restart-bot-btn', 'children'),
             [Input('restart-bot-btn', 'n_clicks')]
         )
@@ -532,7 +532,7 @@ class TradingDashboard:
                     return "❌ Erreur redémarrage"
             return "🔄 Redémarrer"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('view-logs-btn', 'children'),
             [Input('view-logs-btn', 'n_clicks')]
         )
@@ -562,7 +562,7 @@ class TradingDashboard:
                         return "❌ Erreur ouverture"
             return "📋 Voir Logs"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('config-modal', 'is_open') if HAS_DBC else Output('config-modal', 'style'),
             [Input('config-btn', 'n_clicks'), Input('config-cancel-btn', 'n_clicks'), Input('config-save-btn', 'n_clicks')],
             [State('config-modal', 'is_open') if HAS_DBC else State('config-modal', 'style'),
@@ -652,7 +652,7 @@ class TradingDashboard:
             
             return is_open
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('config-btn', 'children'),
             [Input('config-btn', 'n_clicks')]
         )
@@ -661,7 +661,7 @@ class TradingDashboard:
                 return "⚙️ Configuration"
             return "⚙️ Configuration"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('backtest-btn', 'children'),
             [Input('backtest-btn', 'n_clicks')]
         )
@@ -708,7 +708,7 @@ class TradingDashboard:
                     return "❌ Erreur backtest"
             return "📊 Backtest"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('start-training-btn', 'children'),
             [Input('start-training-btn', 'n_clicks')]
         )
@@ -720,10 +720,23 @@ class TradingDashboard:
                     if os.path.exists(training_lock):
                         return "🔄 Entraînement en cours..."
 
+                    # Trouver le fichier CSV le plus récent dans data/
+                    import glob
+                    csv_files = glob.glob('data/gold_history_*.csv')
+                    if csv_files:
+                        # Prendre le fichier le plus récent
+                        latest_csv = max(csv_files, key=os.path.getctime)
+                        csv_path = latest_csv
+                        logger.info(f"Utilisation du fichier CSV: {csv_path}")
+                    else:
+                        # Si aucun fichier CSV, utiliser --create-sample
+                        csv_path = '--create-sample'
+                        logger.info("Aucun fichier CSV trouvé, création d'un échantillon")
+
                     # Lancer l'entraînement en arrière-plan
                     def run_training():
                         try:
-                            subprocess.run(['python', 'train_from_csv.py'], 
+                            subprocess.run(['python', 'train_from_csv.py', csv_path],
                                          cwd=os.getcwd(),
                                          capture_output=True)
                         except Exception as e:
@@ -736,7 +749,7 @@ class TradingDashboard:
                     return "❌ Erreur entraînement"
             return "🔄 Lancer Entraînement"
 
-        @_dashboard_instance.app.callback(
+        @self.app.callback(
             Output('view-report-btn', 'children'),
             [Input('view-report-btn', 'n_clicks')]
         )
