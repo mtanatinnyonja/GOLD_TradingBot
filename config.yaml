@@ -185,6 +185,12 @@ strategy:
   trend_timeframe: H4
   use_fixed_lot: false
 trading:
+  adaptive_frequency:
+    enabled: true
+    increase_after_trades: 20
+    increase_step_seconds: 60
+    initial_interval_seconds: 60
+    max_interval_seconds: 300
   capital_profile: micro
   mode: demo
   platform: mt5

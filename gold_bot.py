@@ -121,6 +121,14 @@ class GoldTradingBot:
         self.losing_trades = 0
         self.last_news_check = None
 
+        # Système de fréquence progressive pour apprentissage
+        self.bot_start_time = datetime.now()
+        self.adaptive_frequency_enabled = self.config.get('trading', {}).get('adaptive_frequency', {}).get('enabled', True)
+        self.initial_interval = self.config.get('trading', {}).get('adaptive_frequency', {}).get('initial_interval_seconds', 60)
+        self.max_interval = self.config.get('trading', {}).get('adaptive_frequency', {}).get('max_interval_seconds', 300)
+        self.increase_after_trades = self.config.get('trading', {}).get('adaptive_frequency', {}).get('increase_after_trades', 20)
+        self.increase_step = self.config.get('trading', {}).get('adaptive_frequency', {}).get('increase_step_seconds', 60)
+
         # Réentraînement automatique
         self.auto_retrain_enabled = self.config.get('auto_retraining', {}).get('enabled', False)
         self.retrain_interval_hours = self.config.get('auto_retraining', {}).get('retrain_interval_hours', 24)
@@ -140,6 +148,25 @@ class GoldTradingBot:
         self.is_downloading = False
 
         logger.info("🚀 Bot de Trading GOLD initialisé")
+
+    def _get_adaptive_interval(self):
+        """
+        Calculer l'intervalle d'analyse adaptatif basé sur le nombre de trades
+        Commence rapide (1 trade/min) puis ralentit progressivement
+        """
+        if not self.adaptive_frequency_enabled:
+            return self.max_interval
+
+        # Calculer le palier basé sur le nombre de trades
+        trade_tier = self.total_trades // self.increase_after_trades
+
+        # Calculer l'intervalle progressif
+        current_interval = self.initial_interval + (trade_tier * self.increase_step)
+
+        # Plafonner à max_interval
+        current_interval = min(current_interval, self.max_interval)
+
+        return current_interval
 
     def _load_advanced_modules(self):
         """Charger modules avancés si disponibles"""
@@ -829,6 +856,12 @@ class GoldTradingBot:
         last_market_analysis_time = None
         last_heartbeat_time = None  # Pour indicateur de vie
 
+        # Afficher l'intervalle initial
+        initial_interval = self._get_adaptive_interval()
+        last_logged_interval = initial_interval
+        if self.adaptive_frequency_enabled:
+            logger.info(f"⏱️  Fréquence adaptive activée: Début à {initial_interval}s (1 trade/min), max {self.max_interval}s")
+
         try:
             while self.is_running:
                 can_trade, reason = self.can_trade()
@@ -849,8 +882,15 @@ class GoldTradingBot:
                     last_market_analysis_time = now
                     self.market_intel.print_market_analysis()
 
-                # Analyse trading toutes les 5 min (MODE ACTIF)
-                if last_analysis_time is None or (now - last_analysis_time).seconds >= 300:
+                # Analyse trading avec intervalle adaptatif (commence à 1 min, augmente progressivement)
+                adaptive_interval = self._get_adaptive_interval()
+
+                # Notifier si l'intervalle a changé
+                if adaptive_interval != last_logged_interval and self.adaptive_frequency_enabled:
+                    logger.info(f"⏱️  Intervalle adapté: {adaptive_interval}s ({self.total_trades} trades effectués)")
+                    last_logged_interval = adaptive_interval
+
+                if last_analysis_time is None or (now - last_analysis_time).seconds >= adaptive_interval:
                     last_analysis_time = now
 
                     signal = self.analyze_market()

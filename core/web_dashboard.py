@@ -18,7 +18,7 @@ import yaml
 
 # Dash Bootstrap Components pour interface moderne
 try:
-    import dash_bootstrap_components as dbc
+    import dash_bootstrap_components as dbc # type: ignore
     HAS_DBC = True
 except ImportError:
     HAS_DBC = False
@@ -73,7 +73,7 @@ class TradingDashboard:
 
         # Créer l'application Dash
         if HAS_DBC:
-            self.app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP], suppress_callback_exceptions=True)
+            self.app = dash.Dash(__name__, external_stylesheets=[dbc.themes.LUMEN], suppress_callback_exceptions=True)
         else:
             self.app = dash.Dash(__name__, suppress_callback_exceptions=True)
         self._setup_layout()
@@ -89,218 +89,137 @@ class TradingDashboard:
 
     def _setup_layout(self):
         """Configurer le layout du dashboard"""
-        self.app.layout = html.Div([
-            html.H1("🤖 GOLD Trading Bot - Dashboard", style={'textAlign': 'center', 'color': '#2c3e50'}),
+        if not HAS_DBC:
+            self.app.layout = html.Div("Dash Bootstrap Components n'est pas installé. Le dashboard ne peut pas se charger.")
+            return
 
-            # Intervalle de rafraîchissement (toutes les 5 secondes)
+        def create_stat_card(title, element_id, color):
+            return dbc.Card(
+                dbc.CardBody([
+                    html.H4(title, className="card-title text-center"),
+                    html.H2(id=element_id, className=f"text-center text-{color}")
+                ]),
+                className="shadow-sm"
+            )
+
+        self.app.layout = dbc.Container(fluid=True, children=[
+            html.H1("🤖 GOLD Trading Bot - Dashboard", className="text-center my-4"),
+
             dcc.Interval(id='interval-component', interval=5000, n_intervals=0),
+            dcc.Interval(id='logs-interval-component', interval=2000, n_intervals=0),
 
-            # Statistiques en temps réel
-            html.Div([
+            dbc.Row([
+                dbc.Col(create_stat_card("💰 Balance", "balance-display", "success"), md=3),
+                dbc.Col(create_stat_card("📊 Profit Jour", "daily-profit-display", "primary"), md=3),
+                dbc.Col(create_stat_card("📈 Win Rate", "winrate-display", "info"), md=3),
+                dbc.Col(create_stat_card("🔄 Trades Jour", "trades-display", "warning"), md=3),
+            ], className="mb-4"),
+
+            dbc.Card(dbc.CardBody(dcc.Graph(id='performance-graph')), className="mb-4 shadow"),
+
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H2("📊 Positions Ouvertes", className="text-center mb-3"),
+                    html.Div(id='positions-table')
+                ]), className="shadow"), md=7),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H2("📜 Derniers Trades", className="text-center mb-3"),
+                    html.Div(id='trades-history', style={"maxHeight": "400px", "overflowY": "auto"})
+                ]), className="shadow"), md=5),
+            ], className="mb-4"),
+
+            html.H2("🧠 Entraînement & IA", className="text-center my-4"),
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("📊 Métriques Modèle Batch", className="card-title text-center"),
+                    html.Div(id='model-metrics')
+                ]), className="shadow h-100"), md=4),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("🔥 Apprentissage LIVE", className="card-title text-center text-danger"),
+                    html.Div(id='online-learning-metrics')
+                ]), className="shadow h-100", color="warning", inverse=True), md=4),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("⚙️ Status Entraînement", className="card-title text-center"),
+                    html.Div(id='training-status')
+                ]), className="shadow h-100"), md=4),
+            ], className="mb-4"),
+
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody(dcc.Graph(id='model-performance-graph')), className="shadow"), md=6),
+                dbc.Col(dbc.Card(dbc.CardBody(dcc.Graph(id='online-learning-graph')), className="shadow", color="light"), md=6),
+            ], className="mb-4"),
+
+            html.H2("⚙️ Status Système & Contrôles", className="text-center my-4"),
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("🖥️ État du Système", className="card-title text-center"),
+                    html.Div(id='system-status')
+                ]), className="shadow h-100"), md=6),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("🎛️ Contrôles Rapides", className="card-title text-center"),
+                    dbc.Row([
+                        dbc.Col(dbc.Button("▶️ Démarrer Bot", id='start-bot-btn', color="success", className="w-100"), width=6),
+                        dbc.Col(dbc.Button("⏹️ Arrêter Bot", id='stop-bot-btn', color="danger", className="w-100"), width=6),
+                    ], className="mb-2"),
+                    dbc.Row([
+                        dbc.Col(dbc.Button("🔄 Redémarrer", id='restart-bot-btn', color="warning", className="w-100"), width=6),
+                        dbc.Col(dbc.Button("📋 Voir Logs", id='view-logs-btn', color="info", className="w-100"), width=6),
+                    ], className="mb-2"),
+                    dbc.Row([
+                        dbc.Col(dbc.Button("⚙️ Configuration", id='config-btn', color="secondary", className="w-100"), width=6),
+                        dbc.Col(dbc.Button("📊 Backtest", id='backtest-btn', color="primary", className="w-100"), width=6),
+                    ]),
+                ]), className="shadow h-100"), md=6),
+            ], className="mb-4"),
+
+            dbc.Card(dbc.CardBody([
+                html.H2("💻 Logs Temps Réel - Terminal LIVE", className="text-center mb-3"),
                 html.Div([
-                    html.H3("💰 Balance", style={'textAlign': 'center'}),
-                    html.H2(id='balance-display', style={'textAlign': 'center', 'color': '#27ae60'})
-                ], className='stat-box', style={'width': '23%', 'display': 'inline-block', 'margin': '1%', 'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'}),
-
+                    html.Span("🔴 LIVE", style={'animation': 'blink 1s infinite', 'fontWeight': 'bold'}),
+                    html.Span(" Mise à jour auto toutes les 2s", className="text-muted small ms-2")
+                ], className="text-center mb-2"),
+                html.Pre(
+                    id='live-logs-terminal',
+                    children='🔄 Connexion au terminal...\n',
+                    className="bg-dark text-light p-3 rounded",
+                    style={
+                        'height': '400px',
+                        'overflowY': 'auto',
+                        'whiteSpace': 'pre-wrap',
+                        'fontSize': '12px',
+                        'fontFamily': 'Consolas, Monaco, "Courier New", monospace',
+                    }
+                ),
                 html.Div([
-                    html.H3("📊 Profit Jour", style={'textAlign': 'center'}),
-                    html.H2(id='daily-profit-display', style={'textAlign': 'center'})
-                ], className='stat-box', style={'width': '23%', 'display': 'inline-block', 'margin': '1%', 'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'}),
+                    dbc.Button("🧹 Effacer", id='clear-terminal-btn', color="danger", size="sm"),
+                    html.Span(id='logs-last-update', className="text-muted small ms-3")
+                ], className="text-center mt-2")
+            ]), className="mb-4 shadow"),
 
-                html.Div([
-                    html.H3("📈 Win Rate", style={'textAlign': 'center'}),
-                    html.H2(id='winrate-display', style={'textAlign': 'center', 'color': '#3498db'})
-                ], className='stat-box', style={'width': '23%', 'display': 'inline-block', 'margin': '1%', 'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'}),
+            dbc.Card(dbc.CardBody([
+                html.H2("📋 Logs Système (Fichier)", className="text-center mb-3"),
+                dcc.Textarea(
+                    id='logs-viewer',
+                    value='Chargement des logs...',
+                    className="bg-dark text-light",
+                    style={
+                        'width': '100%',
+                        'height': '300px',
+                        'fontFamily': 'monospace',
+                        'fontSize': '12px',
+                        'border': 'none',
+                        'borderRadius': '5px',
+                    },
+                    readOnly=True
+                )
+            ]), className="mb-4 shadow"),
 
-                html.Div([
-                    html.H3("🔄 Trades Jour", style={'textAlign': 'center'}),
-                    html.H2(id='trades-display', style={'textAlign': 'center', 'color': '#e67e22'})
-                ], className='stat-box', style={'width': '23%', 'display': 'inline-block', 'margin': '1%', 'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'}),
-            ], style={'marginBottom': '30px'}),
-
-            # Graphique de performance
-            html.Div([
-                html.H2("📈 Performance en Temps Réel", style={'textAlign': 'center'}),
-                dcc.Graph(id='performance-graph')
-            ], style={'marginBottom': '30px'}),
-
-            # Positions ouvertes
-            html.Div([
-                html.H2("📊 Positions Ouvertes", style={'textAlign': 'center'}),
-                html.Div(id='positions-table')
-            ], style={'marginBottom': '30px'}),
-
-            # Historique des trades
-            html.Div([
-                html.H2("📜 Derniers Trades", style={'textAlign': 'center'}),
-                html.Div(id='trades-history')
-            ], style={'marginBottom': '30px'}),
-
-            # Section Entraînement et IA
-            html.Div([
-                html.H2("🧠 Entraînement & IA", style={'textAlign': 'center'}),
-                html.Div([
-                    html.Div([
-                        html.H3("📊 Métriques du Modèle", style={'textAlign': 'center'}),
-                        html.Div(id='model-metrics', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-
-                    html.Div([
-                        html.H3("🔥 Apprentissage LIVE", style={'textAlign': 'center', 'color': '#e74c3c'}),
-                        html.Div(id='online-learning-metrics', style={'padding': '20px', 'backgroundColor': '#fff3cd', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-
-                    html.Div([
-                        html.H3("⚙️ Status Entraînement", style={'textAlign': 'center'}),
-                        html.Div(id='training-status', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-                ], style={'marginBottom': '20px'}),
-
-                # Graphique de performance du modèle
-                html.Div([
-                    html.H3("📈 Évolution des Métriques (Batch Training)", style={'textAlign': 'center'}),
-                    dcc.Graph(id='model-performance-graph')
-                ], style={'marginBottom': '20px'}),
-
-                # Graphique d'apprentissage continu EN TEMPS RÉEL
-                html.Div([
-                    html.H3("🔥 Apprentissage Continu LIVE (Après chaque trade)", style={'textAlign': 'center', 'color': '#e74c3c'}),
-                    dcc.Graph(id='online-learning-graph')
-                ], style={'marginBottom': '20px', 'padding': '15px', 'backgroundColor': '#fff3cd', 'borderRadius': '10px'})
-            ], style={'marginBottom': '30px'}),
-
-            # Section Status Système et Contrôles
-            html.Div([
-                html.H2("⚙️ Status Système & Contrôles", style={'textAlign': 'center'}),
-                html.Div([
-                    html.Div([
-                        html.H3("🖥️ État du Système", style={'textAlign': 'center'}),
-                        html.Div(id='system-status', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-
-                    html.Div([
-                        html.H3("🎛️ Contrôles Rapides", style={'textAlign': 'center'}),
-                        html.Div([
-                            html.Div([
-                                html.Button(
-                                    "▶️ Démarrer Bot",
-                                    id='start-bot-btn',
-                                    style={
-                                        'backgroundColor': '#27ae60',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                ),
-                                html.Button(
-                                    "⏹️ Arrêter Bot",
-                                    id='stop-bot-btn',
-                                    style={
-                                        'backgroundColor': '#e74c3c',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                )
-                            ], style={'marginBottom': '15px'}),
-
-                            html.Div([
-                                html.Button(
-                                    "🔄 Redémarrer",
-                                    id='restart-bot-btn',
-                                    style={
-                                        'backgroundColor': '#f39c12',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                ),
-                                html.Button(
-                                    "📋 Voir Logs",
-                                    id='view-logs-btn',
-                                    style={
-                                        'backgroundColor': '#3498db',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                )
-                            ], style={'marginBottom': '15px'}),
-
-                            html.Div([
-                                html.Button(
-                                    "⚙️ Configuration",
-                                    id='config-btn',
-                                    style={
-                                        'backgroundColor': '#9b59b6',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                ),
-                                html.Button(
-                                    "📊 Backtest",
-                                    id='backtest-btn',
-                                    style={
-                                        'backgroundColor': '#1abc9c',
-                                        'color': 'white',
-                                        'border': 'none',
-                                        'padding': '10px 15px',
-                                        'borderRadius': '5px',
-                                        'cursor': 'pointer',
-                                        'margin': '5px',
-                                        'width': '45%'
-                                    }
-                                )
-                            ])
-                        ], style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
-                ], style={'marginBottom': '20px'})
-            ], style={'marginBottom': '30px'}),
-
-            # Section Logs (collapsible)
-            html.Div([
-                html.H2("📋 Logs Système", style={'textAlign': 'center'}),
-                html.Div([
-                    dcc.Textarea(
-                        id='logs-viewer',
-                        value='Chargement des logs...',
-                        style={
-                            'width': '100%',
-                            'height': '300px',
-                            'fontFamily': 'monospace',
-                            'fontSize': '12px',
-                            'backgroundColor': '#2c3e50',
-                            'color': '#ecf0f1',
-                            'border': 'none',
-                            'borderRadius': '5px',
-                            'padding': '10px'
-                        },
-                        readOnly=True
-                    )
-                ], style={'padding': '20px', 'backgroundColor': '#34495e', 'borderRadius': '10px'})
-            ])
-        ], style={'fontFamily': 'Arial, sans-serif', 'padding': '20px'})
+            # Ajouter les styles CSS pour l'animation
+            dcc.Markdown(
+                "<style>@keyframes blink {0%{opacity:1;}50%{opacity:0.3;}100%{opacity:1;}}</style>",
+                dangerously_allow_html=True
+            )
+        ])
 
         # Modals
         self.app.layout = html.Div([
@@ -373,8 +292,8 @@ class TradingDashboard:
 
                 # Style pour profit (vert si positif, rouge si négatif)
                 profit_style = {
-                    'textAlign': 'center',
-                    'color': '#27ae60' if daily_profit >= 0 else '#e74c3c'
+                    'color': 'var(--bs-success)' if daily_profit >= 0 else 'var(--bs-danger)',
+                    'textAlign': 'center'
                 }
 
                 # Formater les affichages
@@ -409,8 +328,6 @@ class TradingDashboard:
 
                 # Status système
                 system_status = self._create_system_status()
-
-                # Contenu des logs
                 logs_content = self._get_logs_content()
 
                 return (balance_text, profit_text, profit_style, winrate_text,
@@ -1042,14 +959,14 @@ class TradingDashboard:
 
             # Créer tableau HTML
             table_header = html.Thead(html.Tr([
-                html.Th("Ticket"),
-                html.Th("Direction"),
-                html.Th("Lots"),
-                html.Th("Prix Entrée"),
-                html.Th("Prix Actuel"),
-                html.Th("TP"),
-                html.Th("SL"),
-                html.Th("Profit")
+                html.Th("Ticket", className="text-center"),
+                html.Th("Direction", className="text-center"),
+                html.Th("Lots", className="text-center"),
+                html.Th("Prix Entrée", className="text-end"),
+                html.Th("Prix Actuel", className="text-end"),
+                html.Th("TP", className="text-end"),
+                html.Th("SL", className="text-end"),
+                html.Th("Profit", className="text-end")
             ]))
 
             rows = []
@@ -1057,31 +974,28 @@ class TradingDashboard:
                 profit_color = '#27ae60' if pos.get('profit', 0) >= 0 else '#e74c3c'
 
                 row = html.Tr([
-                    html.Td(ticket),
-                    html.Td(pos.get('direction', 'N/A')),
-                    html.Td(f"{pos.get('lots', 0):.2f}"),
-                    html.Td(f"{pos.get('entry_price', 0):.2f}"),
-                    html.Td(f"{pos.get('current_price', 0):.2f}"),
-                    html.Td(f"{pos.get('tp', 0):.2f}"),
-                    html.Td(f"{pos.get('sl', 0):.2f}"),
+                    html.Td(ticket, className="text-center"),
+                    html.Td(pos.get('direction', 'N/A'), className="text-center"),
+                    html.Td(f"{pos.get('lots', 0):.2f}", className="text-center"),
+                    html.Td(f"{pos.get('entry_price', 0):.2f}", className="text-end"),
+                    html.Td(f"{pos.get('current_price', 0):.2f}", className="text-end"),
+                    html.Td(f"{pos.get('tp', 0):.2f}", className="text-end"),
+                    html.Td(f"{pos.get('sl', 0):.2f}", className="text-end"),
                     html.Td(f"${pos.get('profit', 0):+.2f}",
-                           style={'color': profit_color, 'fontWeight': 'bold'})
+                           style={'color': profit_color, 'fontWeight': 'bold'}, className="text-end")
                 ])
                 rows.append(row)
 
             table_body = html.Tbody(rows)
 
-            table = html.Table(
+            return dbc.Table(
                 [table_header, table_body],
-                style={
-                    'width': '100%',
-                    'borderCollapse': 'collapse',
-                    'backgroundColor': 'white'
-                },
-                className='positions-table'
+                bordered=True,
+                striped=True,
+                hover=True,
+                responsive=True,
+                className="align-middle"
             )
-
-            return table
 
         except Exception as e:
             logger.error(f"Erreur création tableau positions: {e}")
@@ -1112,32 +1026,30 @@ class TradingDashboard:
                 profit = trade.get('profit', 0)
                 profit_color = '#27ae60' if profit >= 0 else '#e74c3c'
                 profit_emoji = "✅" if profit >= 0 else "❌"
-
-                card = html.Div([
-                    html.Div([
-                        html.Span(f"{profit_emoji} {trade.get('direction', 'N/A')} ",
-                                 style={'fontWeight': 'bold', 'fontSize': '16px'}),
-                        html.Span(f"{trade.get('lots', 0):.2f} lots"),
+                
+                card = dbc.Card(
+                    dbc.CardBody([
+                        html.Div([
+                            html.Span(f"{profit_emoji} {trade.get('direction', 'N/A')} ", className="fw-bold fs-6"),
+                            html.Span(f"{trade.get('lots', 0):.2f} lots", className="ms-2"),
+                        ]),
+                        html.Div(
+                            f"Prix: {trade.get('entry_price', 0):.2f} → {trade.get('exit_price', 0):.2f}",
+                            className="my-1"
+                        ),
+                        html.Div(
+                            f"Profit: ${profit:+.2f}",
+                            className="fw-bold",
+                            style={'color': profit_color}
+                        ),
+                        html.Div(
+                            trade.get('timestamp', 'N/A'),
+                            className="small text-muted mt-1"
+                        )
                     ]),
-                    html.Div([
-                        html.Span(f"Prix: {trade.get('entry_price', 0):.2f} → {trade.get('exit_price', 0):.2f}"),
-                    ], style={'margin': '5px 0'}),
-                    html.Div([
-                        html.Span(f"Profit: ${profit:+.2f}",
-                                 style={'color': profit_color, 'fontWeight': 'bold'})
-                    ]),
-                    html.Div([
-                        html.Span(trade.get('timestamp', 'N/A'),
-                                 style={'fontSize': '12px', 'color': '#7f8c8d'})
-                    ])
-                ], style={
-                    'backgroundColor': '#ecf0f1',
-                    'padding': '15px',
-                    'marginBottom': '10px',
-                    'borderRadius': '5px',
-                    'borderLeft': f'5px solid {profit_color}'
-                })
-
+                    className="mb-2",
+                    style={'borderLeft': f'5px solid {profit_color}'}
+                )
                 trade_cards.append(card)
 
             return html.Div(trade_cards)
@@ -1174,29 +1086,29 @@ class TradingDashboard:
 
             # Créer l'affichage
             metrics_display = html.Div([
-                html.Div([
-                    html.Span("Précision Test: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{metrics.get('test_accuracy', 0):.1%}", style={'color': '#3498db'})
-                ], style={'marginBottom': '10px'}),
+                dbc.Row([
+                    dbc.Col(html.Span("Précision Test: ", className="fw-bold"), width=8),
+                    dbc.Col(html.Span(f"{metrics.get('test_accuracy', 0):.1%}", className="text-primary"), width=4)
+                ], className="mb-2"),
 
-                html.Div([
-                    html.Span("F1-Score: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{metrics.get('f1', 0):.3f}", style={'color': '#e67e22'})
-                ], style={'marginBottom': '10px'}),
+                dbc.Row([
+                    dbc.Col(html.Span("F1-Score: ", className="fw-bold"), width=8),
+                    dbc.Col(html.Span(f"{metrics.get('f1', 0):.3f}", className="text-warning"), width=4)
+                ], className="mb-2"),
 
-                html.Div([
-                    html.Span("ROC AUC: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{metrics.get('roc_auc', 0):.3f}", style={'color': '#27ae60'})
-                ], style={'marginBottom': '10px'}),
+                dbc.Row([
+                    dbc.Col(html.Span("ROC AUC: ", className="fw-bold"), width=8),
+                    dbc.Col(html.Span(f"{metrics.get('roc_auc', 0):.3f}", className="text-success"), width=4)
+                ], className="mb-2"),
 
-                html.Div([
-                    html.Span("Échantillons Entraînement: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{int(metrics.get('train_samples', 0)):,}", style={'color': '#9b59b6'})
-                ], style={'marginBottom': '10px'}),
+                dbc.Row([
+                    dbc.Col(html.Span("Échantillons: ", className="fw-bold"), width=8),
+                    dbc.Col(html.Span(f"{int(metrics.get('train_samples', 0)):,}", className="text-secondary"), width=4)
+                ], className="mb-2"),
 
-                html.Div([
-                    html.Span("Taille Modèle: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{model.get('size_mb', 0):.1f} MB", style={'color': '#34495e'})
+                dbc.Row([
+                    dbc.Col(html.Span("Taille Modèle: ", className="fw-bold"), width=8),
+                    dbc.Col(html.Span(f"{model.get('size_mb', 0):.1f} MB", className="text-dark"), width=4)
                 ])
             ])
 
@@ -1215,10 +1127,25 @@ class TradingDashboard:
 
             # Lire le fichier de progression si l'entraînement est en cours
             training_progress = None
-            if is_training and os.path.exists('models/training_progress.json'):
+            training_logs = []
+
+            if is_training:
+                # Lire progression
+                if os.path.exists('models/training_progress.json'):
+                    try:
+                        with open('models/training_progress.json', 'r') as f:
+                            training_progress = json.load(f)
+                    except:
+                        pass
+
+                # Lire les derniers logs d'entraînement
                 try:
-                    with open('models/training_progress.json', 'r') as f:
-                        training_progress = json.load(f)
+                    import glob
+                    log_files = glob.glob('logs/training_*.log')
+                    if log_files:
+                        latest_log = max(log_files, key=os.path.getctime)
+                        with open(latest_log, 'r', encoding='utf-8', errors='ignore') as f:
+                            training_logs = f.readlines()[-20:]  # Dernières 20 lignes
                 except:
                     pass
 
@@ -1252,96 +1179,60 @@ class TradingDashboard:
                     logger.warning(f"Erreur lecture rapport modèles: {e}")
 
             # Vérifier auto-retraining
-            auto_retrain_enabled = self.config.get('auto_retraining', {}).get('enabled', False)
-            retrain_interval = self.config.get('auto_retraining', {}).get('retrain_interval_hours', 24)
+            auto_retraining_config = self.config.get('auto_retraining', {})
+            auto_retrain_enabled = auto_retraining_config.get('enabled', False)
+            retrain_interval = auto_retraining_config.get('retrain_interval_hours', 24)
+
+            status_text = "EN COURS..." if is_training else ("AUTO (ACTIF)" if auto_retrain_enabled else "ARRÊTÉ")
+            status_color = "warning" if is_training else ("info" if auto_retrain_enabled else "danger")
 
             status_display = html.Div([
-                # Status principal
-                html.Div([
-                    html.Span("🤖 Status Entraînement: ", style={'fontWeight': 'bold', 'fontSize': '14px'}),
-                    html.Span(
-                        "🟢 EN COURS" if is_training else ("🔵 AUTO (actif)" if auto_retrain_enabled else "🔴 Arrêté"),
-                        style={'color': '#27ae60' if is_training else ('#3498db' if auto_retrain_enabled else '#e74c3c'), 'fontWeight': 'bold'}
-                    )
-                ], style={'marginBottom': '15px', 'padding': '10px', 'backgroundColor': '#f8f9fa', 'borderRadius': '5px'}),
+                dbc.Alert(f"Status: {status_text}", color=status_color, className="text-center fw-bold"),
+                
+                dbc.Collapse(
+                    dbc.Card(dbc.CardBody([
+                        html.P("Logs en temps réel:", className="fw-bold small"),
+                        html.Pre([html.Code(line) for line in training_logs], style={'maxHeight': '150px', 'overflowY': 'auto', 'fontSize': '11px'})
+                    ])),
+                    is_open=is_training,
+                    className="mb-3"
+                ),
 
-                # Progression en temps réel si entraînement en cours
-                html.Div([
-                    html.Div([
-                        html.Span("📊 Progression: ", style={'fontWeight': 'bold'}),
-                        html.Span(f"Epoch {training_progress.get('current_epoch', 0)}/{training_progress.get('total_epochs', 0)}",
-                                 style={'color': '#e67e22'})
-                    ], style={'marginBottom': '5px'}),
-                    html.Div([
-                        html.Span("📈 Précision actuelle: ", style={'fontWeight': 'bold'}),
-                        html.Span(f"{training_progress.get('current_accuracy', 0):.2%}", style={'color': '#27ae60'})
-                    ], style={'marginBottom': '5px'}),
-                    html.Div([
-                        html.Span("⏱️ Temps écoulé: ", style={'fontWeight': 'bold'}),
-                        html.Span(f"{training_progress.get('elapsed_time', '0s')}", style={'color': '#9b59b6'})
-                    ])
-                ], style={'marginBottom': '15px', 'padding': '10px', 'backgroundColor': '#fff3cd', 'borderRadius': '5px'}) if training_progress else html.Div(),
+                dbc.Row([
+                    dbc.Col(html.Span("Dernier:", className="fw-bold"), width=6),
+                    dbc.Col(html.Span(last_training, className="text-primary"), width=6)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col(html.Span("Total:", className="fw-bold"), width=6),
+                    dbcCol(html.Span(f"{total_trainings}", className="text-warning"), width=6)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col(html.Span("Préc. Moyenne:", className="fw-bold"), width=6),
+                    dbc.Col(html.Span(f"{avg_accuracy:.1%}", className="text-info"), width=6)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col(html.Span("Meilleure Préc.:", className="fw-bold"), width=6),
+                    dbc.Col(html.Span(f"{best_accuracy:.1%}", className="text-success"), width=6)
+                ], className="mb-3"),
 
-                # Statistiques globales
-                html.Div([
-                    html.Span("📅 Dernier Entraînement: ", style={'fontWeight': 'bold'}),
-                    html.Span(last_training, style={'color': '#3498db'})
-                ], style={'marginBottom': '8px'}),
+                dbc.Alert(f"Auto-Retraining: {'Actif' if auto_retrain_enabled else 'Désactivé'}", 
+                          color="info" if auto_retrain_enabled else "secondary", 
+                          className="small p-2 text-center"),
 
-                html.Div([
-                    html.Span("🔢 Total Entraînements: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{total_trainings}", style={'color': '#e67e22'})
-                ], style={'marginBottom': '8px'}),
-
-                html.Div([
-                    html.Span("📊 Précision Moyenne: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{avg_accuracy:.1%}", style={'color': '#3498db'})
-                ], style={'marginBottom': '8px'}),
-
-                html.Div([
-                    html.Span("🏆 Meilleure Précision: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{best_accuracy:.1%}", style={'color': '#27ae60'})
-                ], style={'marginBottom': '15px'}),
-
-                # Info auto-retraining
-                html.Div([
-                    html.Span("♻️ Auto-Retraining: ", style={'fontWeight': 'bold'}),
-                    html.Span(
-                        f"Actif (toutes les {retrain_interval}h)" if auto_retrain_enabled else "Désactivé",
-                        style={'color': '#3498db' if auto_retrain_enabled else '#95a5a6'}
-                    )
-                ], style={'marginBottom': '20px', 'padding': '8px', 'backgroundColor': '#d1ecf1' if auto_retrain_enabled else '#f8d7da', 'borderRadius': '5px'}),
-
-                # Boutons d'action
-                html.Div([
-                    html.Button(
+                dbc.Row([
+                    dbc.Col(dbc.Button(
                         "🔄 Lancer Entraînement Manuel",
                         id='start-training-btn',
                         disabled=is_training,
-                        style={
-                            'backgroundColor': '#3498db' if not is_training else '#95a5a6',
-                            'color': 'white',
-                            'border': 'none',
-                            'padding': '10px 15px',
-                            'borderRadius': '5px',
-                            'cursor': 'pointer' if not is_training else 'not-allowed',
-                            'marginRight': '10px',
-                            'marginBottom': '10px'
-                        }
-                    ),
-                    html.Button(
+                        color="primary",
+                        className="w-100"
+                    ), width=6),
+                    dbc.Col(dbc.Button(
                         "📊 Voir Rapport Détaillé",
                         id='view-report-btn',
-                        style={
-                            'backgroundColor': '#27ae60',
-                            'color': 'white',
-                            'border': 'none',
-                            'padding': '10px 15px',
-                            'borderRadius': '5px',
-                            'cursor': 'pointer',
-                            'marginBottom': '10px'
-                        }
-                    )
+                        color="success",
+                        className="w-100"
+                    ), width=6)
                 ])
             ])
 
@@ -1477,42 +1368,32 @@ class TradingDashboard:
                     trend_color = "#e74c3c"
 
             metrics_display = html.Div([
-                html.Div([
-                    html.Span(f"{trend} ", style={'fontSize': '24px'}),
-                    html.Span(f"Précision: {accuracy:.1%}", style={'fontWeight': 'bold', 'fontSize': '18px', 'color': trend_color})
-                ], style={'marginBottom': '12px', 'textAlign': 'center'}),
+                html.H3(f"{accuracy:.1%}", className=f"text-center fw-bold {trend_color}"),
+                html.P(f"Tendance {trend}", className="text-center small text-muted"),
+                
+                html.Hr(),
 
-                html.Div([
-                    html.Span("✅ Prédictions Correctes: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{correct_pred}/{total_pred}", style={'color': '#27ae60'})
-                ], style={'marginBottom': '8px'}),
+                dbc.Row([
+                    dbc.Col("Correctes:", className="fw-bold", width=7),
+                    dbc.Col(f"{correct_pred}/{total_pred}", className="text-success", width=5)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("Apprentissages:", className="fw-bold", width=7),
+                    dbc.Col(f"{len(history)}", className="text-warning", width=5)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("Dernière MAJ:", className="fw-bold small", width=7),
+                    dbc.Col(datetime.fromisoformat(last_update).strftime('%H:%M:%S') if last_update else 'N/A', className="small text-muted", width=5)
+                ]),
 
-                html.Div([
-                    html.Span("🎯 Taux de Réussite: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{accuracy:.2%}", style={'color': '#3498db', 'fontSize': '16px', 'fontWeight': 'bold'})
-                ], style={'marginBottom': '8px'}),
-
-                html.Div([
-                    html.Span("📊 Total Apprentissages: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{len(history)}", style={'color': '#e67e22'})
-                ], style={'marginBottom': '8px'}),
-
-                html.Div([
-                    html.Span("🕐 Dernière MAJ: ", style={'fontWeight': 'bold', 'fontSize': '11px'}),
-                    html.Span(datetime.fromisoformat(last_update).strftime('%H:%M:%S') if last_update else 'N/A',
-                             style={'fontSize': '11px', 'color': '#95a5a6'})
-                ], style={'marginTop': '12px', 'paddingTop': '10px', 'borderTop': '1px solid #ddd'}),
-
-                html.Div([
-                    html.Span("🔥 Mode: LIVE & CONTINU", style={'color': '#e74c3c', 'fontWeight': 'bold', 'fontSize': '12px'})
-                ], style={'marginTop': '8px', 'textAlign': 'center'})
+                dbc.Alert("Mode: LIVE & CONTINU", color="danger", className="small p-2 text-center mt-3")
             ])
 
             return metrics_display
 
         except Exception as e:
             logger.error(f"Erreur chargement métriques online: {e}")
-            return html.Div("Erreur chargement métriques online")
+            return html.Div("Erreur chargement")
 
     def _create_online_learning_graph(self):
         """Créer le graphique d'évolution de l'apprentissage online EN TEMPS RÉEL"""
@@ -1598,7 +1479,7 @@ class TradingDashboard:
                 template='plotly_white',
                 yaxis=dict(
                     tickformat='.0%',
-                    range=[0, 1]
+                    range=[max(0, min(accuracies)-0.1), min(1, max(accuracies)+0.1)] if accuracies else [0,1]
                 ),
                 legend=dict(
                     yanchor="top",
@@ -1606,7 +1487,7 @@ class TradingDashboard:
                     xanchor="left",
                     x=0.01
                 ),
-                plot_bgcolor='rgba(255, 243, 205, 0.3)'
+                paper_bgcolor='rgba(255, 243, 205, 0.2)'
             )
 
             return fig
@@ -1654,51 +1535,36 @@ class TradingDashboard:
                 except:
                     pass
 
+            mt5_connected = (self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected) or (self.mt5_connector and self.mt5_connector.is_connected)
+            real_data = mt5_connected and ((self.bot and getattr(self.bot, 'current_balance', 0) > 0) or self.mt5_connector)
+
             status_display = html.Div([
-                html.Div([
-                    html.Span("🤖 Bot: ", style={'fontWeight': 'bold'}),
-                    html.Span(
-                        "🟢 Actif" if bot_running else "🔴 Inactif",
-                        style={'color': '#27ae60' if bot_running else '#e74c3c'}
-                    )
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("📡 MT5: ", style={'fontWeight': 'bold'}),
-                    html.Span(
-                        "🟢 Connecté" if (self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected) or (self.mt5_connector and self.mt5_connector.is_connected) else "🔴 Déconnecté",
-                        style={'color': '#27ae60' if (self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected) or (self.mt5_connector and self.mt5_connector.is_connected) else '#e74c3c'}
-                    )
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("📊 Données: ", style={'fontWeight': 'bold'}),
-                    html.Span(
-                        "MT5 Réelles" if ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)) else "Mode Test",
-                        style={'color': '#27ae60' if ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)) else '#f39c12'}
-                    )
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("💻 CPU: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{cpu_percent:.1f}%", style={'color': '#3498db'})
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("🧠 RAM: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{memory.percent:.1f}% ({memory.used//1024//1024}MB)", style={'color': '#e67e22'})
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("💾 Disque: ", style={'fontWeight': 'bold'}),
-                    html.Span(f"{disk.percent:.1f}%", style={'color': '#9b59b6'})
-                ], style={'marginBottom': '10px'}),
-
-                html.Div([
-                    html.Span("📅 Dernière Activité: ", style={'fontWeight': 'bold'}),
-                    html.Span(last_log_time, style={'color': '#34495e'})
-                ])
-            ])
+                dbc.Row([
+                    dbc.Col("🤖 Bot:", className="fw-bold", width=4),
+                    dbc.Col(html.Span("Actif" if bot_running else "Inactif", className=f"text-{'success' if bot_running else 'danger'}"), width=8)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("📡 MT5:", className="fw-bold", width=4),
+                    dbc.Col(html.Span("Connecté" if mt5_connected else "Déconnecté", className=f"text-{'success' if mt5_connected else 'danger'}"), width=8)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("📊 Données:", className="fw-bold", width=4),
+                    dbc.Col(html.Span("Réelles" if real_data else "Test", className=f"text-{'success' if real_data else 'warning'}"), width=8)
+                ], className="mb-2"),
+                html.Hr(),
+                dbc.Row([
+                    dbc.Col("💻 CPU:", className="fw-bold", width=4),
+                    dbc.Col(f"{cpu_percent:.1f}%", className="text-info", width=8)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("🧠 RAM:", className="fw-bold", width=4),
+                    dbc.Col(f"{memory.percent:.1f}% ({memory.used//1024//1024}MB)", className="text-warning", width=8)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("📅 Dernière Activité:", className="fw-bold small", width=6),
+                    dbc.Col(last_log_time, className="small text-muted", width=6)
+                ]),
+            ], className="p-2")
 
             return status_display
 
@@ -1813,27 +1679,58 @@ class TradingDashboard:
 
     def _get_logs_content(self):
         """Récupérer le contenu des logs récents"""
-        log_file = 'logs/gold_bot.log'
+        all_lines = []
+        
+        # 1. Lire les logs du bot principal
+        bot_log_file = 'logs/gold_bot.log'
+        if os.path.exists(bot_log_file):
+            try:
+                with open(bot_log_file, 'r', encoding='utf-8', errors='ignore') as f:
+                    all_lines.extend(f.readlines())
+            except Exception as e:
+                logger.warning(f"Impossible de lire {bot_log_file}: {e}")
 
-        if not os.path.exists(log_file):
+        # 2. Lire les logs du dernier entraînement
+        try:
+            import glob
+            training_log_files = glob.glob('logs/training_*.log')
+            if training_log_files:
+                latest_training_log = max(training_log_files, key=os.path.getctime)
+                if os.path.exists(latest_training_log):
+                    with open(latest_training_log, 'r', encoding='utf-8', errors='ignore') as f:
+                        all_lines.extend(f.readlines())
+        except Exception as e:
+            logger.warning(f"Impossible de lire les logs d'entraînement: {e}")
+
+        if not all_lines:
             return "Aucun fichier de log trouvé."
 
-        # Lire les dernières 50 lignes
-        with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
-            lines = f.readlines()
+        # 3. Trier les lignes par timestamp
+        # On ne peut pas trier directement car le format peut varier.
+        # On va simplement prendre les dernières lignes de la liste combinée.
+        # C'est une approximation, mais suffisante pour un aperçu.
+        
+        # Pour un tri correct, il faudrait parser chaque ligne, ce qui est coûteux.
+        # On va se contenter de prendre les 100 dernières lignes de la fusion.
+        
+        # On prend les 100 dernières lignes de la liste combinée
+        if len(all_lines) > 100:
+            recent_lines = all_lines[-100:]
+        else:
+            recent_lines = all_lines
 
-        # Prendre les 50 dernières lignes
-        recent_lines = lines[-50:] if len(lines) > 50 else lines
+        # On peut essayer de trier si le format est constant
+        try:
+            # Exemple de tri si le format est 'YYYY-MM-DD HH:MM:SS'
+            recent_lines.sort(key=lambda x: x[:19])
+        except:
+            # Si le tri échoue, on continue sans
+            pass
 
         # Formater pour l'affichage
-        logs_content = ""
-        for line in recent_lines:
-            # Nettoyer et formater
-            line = line.strip()
-            if line:
-                logs_content += line + "\n"
+        logs_content = "".join(recent_lines)
 
-        return logs_content if logs_content else "Logs vides."
+        return logs_content if logs_content.strip() else "Logs vides."
 
     def _create_training_report_modal(self):
         """Créer le modal pour afficher le rapport d'entraînement détaillé"""
