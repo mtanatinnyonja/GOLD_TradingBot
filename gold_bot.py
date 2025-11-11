@@ -386,6 +386,9 @@ class GoldTradingBot:
 
             logger.info(f"📊 Données disponibles: {len(df_with_indicators)} lignes pour ML")
 
+            # 🔄 CALCUL ATR TÔT pour éviter l'erreur de variable non définie
+            atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
+
             # === PRÉDICTION HYBRIDE (Batch + Online) ===
             min_confidence = self.config['model'].get('min_confidence', 0.60)
             should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, min_confidence)
@@ -397,7 +400,7 @@ class GoldTradingBot:
             # Prédiction online pour complément
             features_for_online = self._extract_features_from_signal({
                 'confidence': confidence_batch,
-                'atr': atr,
+                'atr': atr,  # Maintenant ATR est défini
                 'bid': bid,
                 'ask': ask
             })
@@ -486,8 +489,7 @@ class GoldTradingBot:
             if final_confidence < min_confidence:
                 return None
 
-            # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF)
-            atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
+            # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF) - ATR déjà calculé plus haut
             atr_mean = df_with_indicators['atr'].tail(20).mean() if 'atr' in df_with_indicators.columns else 2.0
 
             if atr > atr_mean * 2.5:  # 🔄 Seuil plus permissif
