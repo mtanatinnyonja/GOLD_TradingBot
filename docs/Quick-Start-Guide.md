@@ -154,6 +154,9 @@ Watch the logs for:
 # Trade closures:
 💼 Position 12345 fermée
 ✅ Profit: +15.50 USD | Nouveau solde: 10015.50 USD
+
+# Persistent daily statistics (NEW!):
+📊 Stats Journalières: Profit +45.20 USD | Win Rate 71% | Trades: 8/50
 ```
 
 **To stop the bot**: Press `Ctrl + C`
