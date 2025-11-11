@@ -389,6 +389,9 @@ class GoldTradingBot:
             # 🔄 CALCUL ATR TÔT pour éviter l'erreur de variable non définie
             atr = df_with_indicators['atr'].iloc[-1] if 'atr' in df_with_indicators.columns else 2.0
 
+            # 🔄 RÉCUPÉRER PRIX BID/ASK TÔT pour éviter l'erreur de variable non définie
+            bid, ask = self.mt5.get_current_price()
+
             # === PRÉDICTION HYBRIDE (Batch + Online) ===
             min_confidence = self.config['model'].get('min_confidence', 0.60)
             should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, min_confidence)
@@ -496,8 +499,7 @@ class GoldTradingBot:
                 logger.info(f"   ⚠️ Trop volatil (ATR: {atr:.2f} > {atr_mean*2.5:.2f}) → Signal rejeté")
                 return None
             # Supprimé le filtre "trop calme" pour plus de trades
-
-            bid, ask = self.mt5.get_current_price()
+            # bid, ask = self.mt5.get_current_price()  # 🔄 DÉPLACÉ PLUS HAUT
 
             return {
                 'direction': final_direction,
