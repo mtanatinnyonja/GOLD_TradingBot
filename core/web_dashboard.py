@@ -173,31 +173,7 @@ class TradingDashboard:
             ], className="mb-4"),
 
             dbc.Card(dbc.CardBody([
-                html.H2("💻 Logs Temps Réel - Terminal LIVE", className="text-center mb-3"),
-                html.Div([
-                    html.Span("🔴 LIVE", style={'animation': 'blink 1s infinite', 'fontWeight': 'bold'}),
-                    html.Span(" Mise à jour auto toutes les 2s", className="text-muted small ms-2")
-                ], className="text-center mb-2"),
-                html.Pre(
-                    id='live-logs-terminal',
-                    children='🔄 Connexion au terminal...\n',
-                    className="bg-dark text-light p-3 rounded",
-                    style={
-                        'height': '400px',
-                        'overflowY': 'auto',
-                        'whiteSpace': 'pre-wrap',
-                        'fontSize': '12px',
-                        'fontFamily': 'Consolas, Monaco, "Courier New", monospace',
-                    }
-                ),
-                html.Div([
-                    dbc.Button("🧹 Effacer", id='clear-terminal-btn', color="danger", size="sm"),
-                    html.Span(id='logs-last-update', className="text-muted small ms-3")
-                ], className="text-center mt-2")
-            ]), className="mb-4 shadow"),
-
-            dbc.Card(dbc.CardBody([
-                html.H2("📋 Logs Système (Fichier)", className="text-center mb-3"),
+                html.H2(" Logs Système (Fichier)", className="text-center mb-3"),
                 dcc.Textarea(
                     id='logs-viewer',
                     value='Chargement des logs...',
