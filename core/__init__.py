@@ -11,5 +11,7 @@ __all__ = [
     'EconomicNewsDetector',
     'TradingFailureAnalyzer',
     'TelegramNotifier',
-    'TradingDashboard'
+    'TradingDashboard',
+    'OnlineLearningModel',
+    'HybridLearningSystem'
 ]

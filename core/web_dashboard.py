@@ -143,19 +143,30 @@ class TradingDashboard:
                     html.Div([
                         html.H3("📊 Métriques du Modèle", style={'textAlign': 'center'}),
                         html.Div(id='model-metrics', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+
+                    html.Div([
+                        html.H3("🔥 Apprentissage LIVE", style={'textAlign': 'center', 'color': '#e74c3c'}),
+                        html.Div(id='online-learning-metrics', style={'padding': '20px', 'backgroundColor': '#fff3cd', 'borderRadius': '10px'})
+                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
 
                     html.Div([
                         html.H3("⚙️ Status Entraînement", style={'textAlign': 'center'}),
                         html.Div(id='training-status', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
-                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+                    ], className='stat-box', style={'width': '31%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
                 ], style={'marginBottom': '20px'}),
 
                 # Graphique de performance du modèle
                 html.Div([
-                    html.H3("📈 Évolution des Métriques", style={'textAlign': 'center'}),
+                    html.H3("📈 Évolution des Métriques (Batch Training)", style={'textAlign': 'center'}),
                     dcc.Graph(id='model-performance-graph')
-                ], style={'marginBottom': '20px'})
+                ], style={'marginBottom': '20px'}),
+
+                # Graphique d'apprentissage continu EN TEMPS RÉEL
+                html.Div([
+                    html.H3("🔥 Apprentissage Continu LIVE (Après chaque trade)", style={'textAlign': 'center', 'color': '#e74c3c'}),
+                    dcc.Graph(id='online-learning-graph')
+                ], style={'marginBottom': '20px', 'padding': '15px', 'backgroundColor': '#fff3cd', 'borderRadius': '10px'})
             ], style={'marginBottom': '30px'}),
 
             # Section Status Système et Contrôles
@@ -310,8 +321,10 @@ class TradingDashboard:
              Output('positions-table', 'children'),
              Output('trades-history', 'children'),
              Output('model-metrics', 'children'),
+             Output('online-learning-metrics', 'children'),
              Output('training-status', 'children'),
              Output('model-performance-graph', 'figure'),
+             Output('online-learning-graph', 'figure'),
              Output('system-status', 'children'),
              Output('logs-viewer', 'value')],
             [Input('interval-component', 'n_intervals')]
@@ -381,11 +394,17 @@ class TradingDashboard:
                 # Métriques du modèle
                 model_metrics = self._create_model_metrics()
 
+                # Métriques apprentissage online
+                online_metrics = self._create_online_learning_metrics()
+
                 # Status d'entraînement
                 training_status = self._create_training_status()
 
                 # Graphique de performance du modèle
                 model_perf_fig = self._create_model_performance_graph()
+
+                # Graphique apprentissage online
+                online_learning_fig = self._create_online_learning_graph()
 
                 # Status système
                 system_status = self._create_system_status()
@@ -395,8 +414,8 @@ class TradingDashboard:
 
                 return (balance_text, profit_text, profit_style, winrate_text,
                         trades_text, performance_fig, positions_table, trades_history,
-                        model_metrics, training_status, model_perf_fig,
-                        system_status, logs_content)
+                        model_metrics, online_metrics, training_status, model_perf_fig,
+                        online_learning_fig, system_status, logs_content)
 
             except Exception as e:
                 logger.error(f"Erreur mise à jour dashboard: {e}")
@@ -419,6 +438,8 @@ class TradingDashboard:
                         html.Div("Aucun trade", style={'textAlign': 'center', 'padding': '20px'}),
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        empty_model_fig,
                         empty_model_fig,
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         "Chargement des logs...")
@@ -1215,6 +1236,182 @@ class TradingDashboard:
 
         except Exception as e:
             logger.error(f"Erreur création graphique modèle: {e}")
+            return go.Figure()
+
+    def _create_online_learning_metrics(self):
+        """Créer l'affichage des métriques d'apprentissage online"""
+        try:
+            # Charger l'historique d'apprentissage online
+            history_file = 'models/learning_history.json'
+
+            if not os.path.exists(history_file):
+                return html.Div([
+                    html.Div("🔥 Apprentissage Continu", style={'fontWeight': 'bold', 'marginBottom': '10px', 'fontSize': '16px'}),
+                    html.Div("En attente du premier trade...", style={'color': '#e67e22'})
+                ], style={'textAlign': 'center'})
+
+            with open(history_file, 'r') as f:
+                history = json.load(f)
+
+            if not history:
+                return html.Div("Aucune donnée d'apprentissage", style={'textAlign': 'center'})
+
+            # Prendre les dernières stats
+            latest = history[-1]
+            accuracy = latest.get('accuracy', 0)
+            total_pred = latest.get('total_predictions', 0)
+            correct_pred = latest.get('correct_predictions', 0)
+            last_update = latest.get('timestamp', '')
+
+            # Calculer le trend (amélioration/dégradation)
+            trend = "→"
+            trend_color = "#95a5a6"
+            if len(history) > 10:
+                old_accuracy = history[-10].get('accuracy', 0)
+                if accuracy > old_accuracy:
+                    trend = "📈"
+                    trend_color = "#27ae60"
+                elif accuracy < old_accuracy:
+                    trend = "📉"
+                    trend_color = "#e74c3c"
+
+            metrics_display = html.Div([
+                html.Div([
+                    html.Span(f"{trend} ", style={'fontSize': '24px'}),
+                    html.Span(f"Précision: {accuracy:.1%}", style={'fontWeight': 'bold', 'fontSize': '18px', 'color': trend_color})
+                ], style={'marginBottom': '12px', 'textAlign': 'center'}),
+
+                html.Div([
+                    html.Span("✅ Prédictions Correctes: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{correct_pred}/{total_pred}", style={'color': '#27ae60'})
+                ], style={'marginBottom': '8px'}),
+
+                html.Div([
+                    html.Span("🎯 Taux de Réussite: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{accuracy:.2%}", style={'color': '#3498db', 'fontSize': '16px', 'fontWeight': 'bold'})
+                ], style={'marginBottom': '8px'}),
+
+                html.Div([
+                    html.Span("📊 Total Apprentissages: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{len(history)}", style={'color': '#e67e22'})
+                ], style={'marginBottom': '8px'}),
+
+                html.Div([
+                    html.Span("🕐 Dernière MAJ: ", style={'fontWeight': 'bold', 'fontSize': '11px'}),
+                    html.Span(datetime.fromisoformat(last_update).strftime('%H:%M:%S') if last_update else 'N/A',
+                             style={'fontSize': '11px', 'color': '#95a5a6'})
+                ], style={'marginTop': '12px', 'paddingTop': '10px', 'borderTop': '1px solid #ddd'}),
+
+                html.Div([
+                    html.Span("🔥 Mode: LIVE & CONTINU", style={'color': '#e74c3c', 'fontWeight': 'bold', 'fontSize': '12px'})
+                ], style={'marginTop': '8px', 'textAlign': 'center'})
+            ])
+
+            return metrics_display
+
+        except Exception as e:
+            logger.error(f"Erreur chargement métriques online: {e}")
+            return html.Div("Erreur chargement métriques online")
+
+    def _create_online_learning_graph(self):
+        """Créer le graphique d'évolution de l'apprentissage online EN TEMPS RÉEL"""
+        try:
+            history_file = 'models/learning_history.json'
+
+            if not os.path.exists(history_file):
+                fig = go.Figure()
+                fig.update_layout(
+                    title="🔥 En attente des données d'apprentissage continu...",
+                    xaxis_title="Temps",
+                    yaxis_title="Précision",
+                    annotations=[{
+                        'text': 'Le bot apprendra après chaque trade fermé<br>Le graphique se mettra à jour en LIVE',
+                        'xref': 'paper',
+                        'yref': 'paper',
+                        'x': 0.5,
+                        'y': 0.5,
+                        'showarrow': False,
+                        'font': {'size': 14, 'color': '#e67e22'}
+                    }]
+                )
+                return fig
+
+            with open(history_file, 'r') as f:
+                history = json.load(f)
+
+            if not history:
+                fig = go.Figure()
+                fig.update_layout(title="Aucune donnée d'apprentissage")
+                return fig
+
+            # Extraire les données
+            timestamps = []
+            accuracies = []
+
+            for point in history:
+                try:
+                    dt = datetime.fromisoformat(point['timestamp'])
+                    timestamps.append(dt)
+                    accuracies.append(point.get('accuracy', 0))
+                except:
+                    continue
+
+            if not timestamps:
+                fig = go.Figure()
+                fig.update_layout(title="Données invalides")
+                return fig
+
+            # Créer le graphique
+            fig = go.Figure()
+
+            # Ligne principale de précision
+            fig.add_trace(go.Scatter(
+                x=timestamps,
+                y=accuracies,
+                mode='lines+markers',
+                name='Précision en Temps Réel',
+                line=dict(color='#e74c3c', width=3),
+                marker=dict(size=6, color='#c0392b'),
+                fill='tozeroy',
+                fillcolor='rgba(231, 76, 60, 0.1)'
+            ))
+
+            # Ligne de référence 50%
+            fig.add_hline(y=0.5, line_dash="dash", line_color="gray",
+                         annotation_text="50% (Random)", annotation_position="right")
+
+            # Ligne de référence 70%
+            fig.add_hline(y=0.7, line_dash="dot", line_color="green",
+                         annotation_text="70% (Bon)", annotation_position="right")
+
+            fig.update_layout(
+                title={
+                    'text': "🔥 Apprentissage Continu LIVE - Précision en Temps Réel",
+                    'x': 0.5,
+                    'xanchor': 'center',
+                    'font': {'size': 16, 'color': '#e74c3c'}
+                },
+                xaxis_title="Temps",
+                yaxis_title="Précision (%)",
+                hovermode='x unified',
+                template='plotly_white',
+                yaxis=dict(
+                    tickformat='.0%',
+                    range=[0, 1]
+                ),
+                legend=dict(
+                    yanchor="top",
+                    y=0.99,
+                    xanchor="left",
+                    x=0.01
+                ),
+                plot_bgcolor='rgba(255, 243, 205, 0.3)'
+            )
+
+            return fig
+
+        except Exception as e:
+            logger.error(f"Erreur création graphique online: {e}")
             return go.Figure()
 
     def _create_system_status(self):
