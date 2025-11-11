@@ -347,8 +347,8 @@ class AdvancedTradingMLModel:
             if agreement_ratio < 0.6:
                 return False, confidence, f"Modèles pas d'accord: {agreement_ratio:.2f}"
 
-        direction = "ACHAT" if prediction == 1 else "VENTE"
-        return True, confidence, f"ENSEMBLE: {direction} (confiance: {confidence:.2f})"
+        direction = "CALL" if prediction == 1 else "PUT"
+        return True, direction, confidence
 
     def get_model_info(self):
         """Récupérer les infos du modèle"""

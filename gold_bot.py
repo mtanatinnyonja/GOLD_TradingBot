@@ -13,6 +13,7 @@ import pandas as pd
 from colorlog import ColoredFormatter
 import threading
 import subprocess
+import json
 
 # Modules core (toujours présents)
 from core.mt5_connector import MT5Connector
@@ -156,6 +157,9 @@ class GoldTradingBot:
         self.download_thread = None
         self.is_downloading = False
 
+        # Charger statistiques persistantes
+        self.load_persistent_stats()
+
         logger.info("🚀 Bot de Trading GOLD initialisé")
 
     def _get_adaptive_interval(self):
@@ -270,6 +274,55 @@ class GoldTradingBot:
 
         if self.config['logging']['log_to_file']:
             logger.addHandler(file_handler)
+
+    def load_persistent_stats(self):
+        """Charger les statistiques persistantes depuis un fichier JSON"""
+        stats_file = 'data/bot_stats.json'
+        try:
+            if os.path.exists(stats_file):
+                with open(stats_file, 'r', encoding='utf-8') as f:
+                    stats = json.load(f)
+
+                # Restaurer les statistiques
+                self.total_trades = stats.get('total_trades', 0)
+                self.winning_trades = stats.get('winning_trades', 0)
+                self.losing_trades = stats.get('losing_trades', 0)
+                self.trades_since_retrain = stats.get('trades_since_retrain', 0)
+
+                # Restaurer les timestamps
+                if stats.get('last_retrain_time'):
+                    self.last_retrain_time = datetime.fromisoformat(stats['last_retrain_time'])
+                if stats.get('last_download_time'):
+                    self.last_download_time = datetime.fromisoformat(stats['last_download_time'])
+
+                logger.info(f"📊 Statistiques chargées: {self.total_trades} trades total")
+            else:
+                logger.info("ℹ️ Aucune statistique persistante trouvée (premier lancement)")
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur chargement stats persistantes: {e}")
+
+    def save_persistent_stats(self):
+        """Sauvegarder les statistiques persistantes dans un fichier JSON"""
+        stats_file = 'data/bot_stats.json'
+        try:
+            os.makedirs('data', exist_ok=True)
+
+            stats = {
+                'total_trades': self.total_trades,
+                'winning_trades': self.winning_trades,
+                'losing_trades': self.losing_trades,
+                'trades_since_retrain': self.trades_since_retrain,
+                'last_retrain_time': self.last_retrain_time.isoformat() if self.last_retrain_time else None,
+                'last_download_time': self.last_download_time.isoformat() if self.last_download_time else None,
+                'last_save': datetime.now().isoformat()
+            }
+
+            with open(stats_file, 'w', encoding='utf-8') as f:
+                json.dump(stats, f, indent=2, ensure_ascii=False)
+
+            logger.debug("💾 Statistiques sauvegardées")
+        except Exception as e:
+            logger.error(f"❌ Erreur sauvegarde stats: {e}")
 
     def connect(self):
         """Se connecter à MT5"""
@@ -453,17 +506,8 @@ class GoldTradingBot:
             # === AMÉLIORATION: IA Avancée ===
             if self.ai_model:
                 try:
-                    data_dict = {'H1': df_with_indicators}
-
-                    # Optionnel: multi-timeframe
-                    for tf in ['M15', 'H4']:
-                        df_tf = self.mt5.get_candles(timeframe=tf, count=lookback + 100)
-                        if df_tf is not None:
-                            df_tf_ind = self.indicators.add_all_indicators(df_tf)
-                            if df_tf_ind is not None:
-                                data_dict[tf] = df_tf_ind
-
-                    should_trade_ai, direction_ai, confidence_ai = self.ai_model.should_trade(data_dict)
+                    # 🔧 FIX: IA avancée utilise seulement les données H1 (pas multi-timeframe)
+                    should_trade_ai, direction_ai, confidence_ai = self.ai_model.should_trade(df_with_indicators)
 
                     # � COMPROMIS: Accord souhaité mais pas obligatoire
                     if should_trade_ai and final_direction == direction_ai:
@@ -475,8 +519,8 @@ class GoldTradingBot:
                     else:
                         final_confidence *= 0.9  # � PÉNALITÉ légère si IA négative
                         logger.info(f"   🤔 IA négative → Confiance ajustée: {final_confidence:.2%}")
-                except:
-                    logger.info("   ⚠️ IA indisponible → Signal rejeté (mode fiable)")
+                except Exception as e:
+                    logger.warning(f"   ⚠️ IA indisponible ({e}) → Signal rejeté (mode fiable)")
                     return None  # 🔒 Rejet si IA ne fonctionne pas
 
             # === AMÉLIORATION: Market Intelligence ===
@@ -1119,6 +1163,9 @@ class GoldTradingBot:
         self.print_stats()
         if self.risk_manager:
             self.risk_manager.print_risk_stats()
+
+        # Sauvegarder statistiques persistantes
+        self.save_persistent_stats()
 
         if self.mt5:
             self.mt5.disconnect()
