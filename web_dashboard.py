@@ -345,12 +345,11 @@ class TradingDashboard:
                 import webbrowser
                 webbrowser.open(f"http://{self.host}:{self.port}")
 
-            # Lancer l'application
-            self.app.run_server(
+            # Lancer l'application (compatible Dash 3.x)
+            self.app.run(
                 host=self.host,
                 port=self.port,
-                debug=debug,
-                use_reloader=False  # Important pour éviter double exécution
+                debug=debug
             )
 
         except Exception as e:
