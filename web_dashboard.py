@@ -4,15 +4,31 @@ Suivi en temps réel des performances et positions
 """
 
 import dash
-from dash import dcc, html, Input, Output
+from dash import dcc, html, Input, Output, State
 import plotly.graph_objs as go
 import pandas as pd
 import json
 import os
 from datetime import datetime, timedelta
 import logging
+import psutil
+import subprocess
+import threading
+import yaml
+
+# Dash Bootstrap Components pour interface moderne
+try:
+    import dash_bootstrap_components as dbc
+    HAS_DBC = True
+except ImportError:
+    HAS_DBC = False
+    # Fallback si dbc n'est pas installé
+    dbc = None
 
 logger = logging.getLogger(__name__)
+
+# Variable globale pour stocker l'instance du dashboard
+_dashboard_instance = None
 
 
 class TradingDashboard:
@@ -30,6 +46,22 @@ class TradingDashboard:
         self.bot = bot_instance
         self.enabled = config.get('dashboard', {}).get('enabled', False)
 
+        # Si pas d'instance de bot, essayer de se connecter directement à MT5
+        self.mt5_connector = None
+        if not self.bot and self.enabled and 'mt5' in config:
+            try:
+                from mt5_connector import MT5Connector
+                self.mt5_connector = MT5Connector(config['mt5'])
+                if self.mt5_connector.connect():
+                    logger.info("✅ Dashboard connecté directement à MT5")
+                else:
+                    logger.warning("⚠️ Dashboard ne peut pas se connecter à MT5")
+            except Exception as e:
+                import traceback
+                logger.warning(f"⚠️ Impossible de charger MT5Connector: {e}")
+                logger.warning(f"Type d'erreur: {type(e)}")
+                logger.warning(f"Traceback: {traceback.format_exc()}")
+
         if not self.enabled:
             logger.info("ℹ️  Dashboard Web désactivé")
             return
@@ -40,9 +72,18 @@ class TradingDashboard:
         self.auto_open = config.get('dashboard', {}).get('auto_open_browser', True)
 
         # Créer l'application Dash
-        self.app = dash.Dash(__name__, suppress_callback_exceptions=True)
+        if HAS_DBC:
+            self.app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP], suppress_callback_exceptions=True)
+        else:
+            self.app = dash.Dash(__name__, suppress_callback_exceptions=True)
         self._setup_layout()
         self._setup_callbacks()
+
+        # Stocker l'instance globale pour les callbacks
+        global _dashboard_instance
+        _dashboard_instance = self
+
+        self._setup_button_callbacks()
 
         logger.info(f"✅ Dashboard Web prêt sur http://{self.host}:{self.port}")
 
@@ -93,8 +134,174 @@ class TradingDashboard:
             html.Div([
                 html.H2("📜 Derniers Trades", style={'textAlign': 'center'}),
                 html.Div(id='trades-history')
+            ], style={'marginBottom': '30px'}),
+
+            # Section Entraînement et IA
+            html.Div([
+                html.H2("🧠 Entraînement & IA", style={'textAlign': 'center'}),
+                html.Div([
+                    html.Div([
+                        html.H3("📊 Métriques du Modèle", style={'textAlign': 'center'}),
+                        html.Div(id='model-metrics', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+
+                    html.Div([
+                        html.H3("⚙️ Status Entraînement", style={'textAlign': 'center'}),
+                        html.Div(id='training-status', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+                ], style={'marginBottom': '20px'}),
+
+                # Graphique de performance du modèle
+                html.Div([
+                    html.H3("📈 Évolution des Métriques", style={'textAlign': 'center'}),
+                    dcc.Graph(id='model-performance-graph')
+                ], style={'marginBottom': '20px'})
+            ], style={'marginBottom': '30px'}),
+
+            # Section Status Système et Contrôles
+            html.Div([
+                html.H2("⚙️ Status Système & Contrôles", style={'textAlign': 'center'}),
+                html.Div([
+                    html.Div([
+                        html.H3("🖥️ État du Système", style={'textAlign': 'center'}),
+                        html.Div(id='system-status', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+
+                    html.Div([
+                        html.H3("🎛️ Contrôles Rapides", style={'textAlign': 'center'}),
+                        html.Div([
+                            html.Div([
+                                html.Button(
+                                    "▶️ Démarrer Bot",
+                                    id='start-bot-btn',
+                                    style={
+                                        'backgroundColor': '#27ae60',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                ),
+                                html.Button(
+                                    "⏹️ Arrêter Bot",
+                                    id='stop-bot-btn',
+                                    style={
+                                        'backgroundColor': '#e74c3c',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                )
+                            ], style={'marginBottom': '15px'}),
+
+                            html.Div([
+                                html.Button(
+                                    "🔄 Redémarrer",
+                                    id='restart-bot-btn',
+                                    style={
+                                        'backgroundColor': '#f39c12',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                ),
+                                html.Button(
+                                    "📋 Voir Logs",
+                                    id='view-logs-btn',
+                                    style={
+                                        'backgroundColor': '#3498db',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                )
+                            ], style={'marginBottom': '15px'}),
+
+                            html.Div([
+                                html.Button(
+                                    "⚙️ Configuration",
+                                    id='config-btn',
+                                    style={
+                                        'backgroundColor': '#9b59b6',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                ),
+                                html.Button(
+                                    "📊 Backtest",
+                                    id='backtest-btn',
+                                    style={
+                                        'backgroundColor': '#1abc9c',
+                                        'color': 'white',
+                                        'border': 'none',
+                                        'padding': '10px 15px',
+                                        'borderRadius': '5px',
+                                        'cursor': 'pointer',
+                                        'margin': '5px',
+                                        'width': '45%'
+                                    }
+                                )
+                            ])
+                        ], style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+                    ], className='stat-box', style={'width': '48%', 'display': 'inline-block', 'margin': '1%', 'verticalAlign': 'top'}),
+                ], style={'marginBottom': '20px'}),
+
+                # Alertes et notifications
+                html.Div([
+                    html.H3("🚨 Alertes & Notifications", style={'textAlign': 'center'}),
+                    html.Div(id='alerts-section', style={'padding': '20px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+                ])
+            ], style={'marginBottom': '30px'}),
+
+            # Section Logs (collapsible)
+            html.Div([
+                html.H2("📋 Logs Système", style={'textAlign': 'center'}),
+                html.Div([
+                    dcc.Textarea(
+                        id='logs-viewer',
+                        value='Chargement des logs...',
+                        style={
+                            'width': '100%',
+                            'height': '300px',
+                            'fontFamily': 'monospace',
+                            'fontSize': '12px',
+                            'backgroundColor': '#2c3e50',
+                            'color': '#ecf0f1',
+                            'border': 'none',
+                            'borderRadius': '5px',
+                            'padding': '10px'
+                        },
+                        readOnly=True
+                    )
+                ], style={'padding': '20px', 'backgroundColor': '#34495e', 'borderRadius': '10px'})
             ])
         ], style={'fontFamily': 'Arial, sans-serif', 'padding': '20px'})
+
+        # Modal de configuration
+        self.app.layout = html.Div([
+            self.app.layout,
+            self._create_config_modal()
+        ])
 
     def _setup_callbacks(self):
         """Configurer les callbacks pour mise à jour en temps réel"""
@@ -107,22 +314,45 @@ class TradingDashboard:
              Output('trades-display', 'children'),
              Output('performance-graph', 'figure'),
              Output('positions-table', 'children'),
-             Output('trades-history', 'children')],
+             Output('trades-history', 'children'),
+             Output('model-metrics', 'children'),
+             Output('training-status', 'children'),
+             Output('model-performance-graph', 'figure'),
+             Output('system-status', 'children'),
+             Output('alerts-section', 'children'),
+             Output('logs-viewer', 'value')],
             [Input('interval-component', 'n_intervals')]
         )
         def update_dashboard(n):
             """Mettre à jour toutes les données du dashboard"""
             try:
-                # Récupérer données du bot
-                if self.bot:
-                    balance = self.bot.current_balance
-                    daily_profit = self.bot.daily_profit
-                    total_trades = self.bot.total_trades
-                    winning_trades = self.bot.winning_trades
-                    daily_trades = self.bot.daily_trades
-                    positions = self.bot.open_positions
+                # Récupérer données du bot ou directement depuis MT5
+                if self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected:
+                    # Données réelles du bot connecté à MT5
+                    balance = getattr(self.bot, 'current_balance', 0)
+                    daily_profit = getattr(self.bot, 'daily_profit', 0)
+                    total_trades = getattr(self.bot, 'total_trades', 0)
+                    winning_trades = getattr(self.bot, 'winning_trades', 0)
+                    daily_trades = getattr(self.bot, 'daily_trades', 0)
+                    positions = getattr(self.bot, 'open_positions', {})
+
+                    # Vérifier si les données sont réalistes (pas à zéro)
+                    if balance <= 0:
+                        # Si balance à zéro, essayer de récupérer depuis MT5 directement
+                        if hasattr(self.bot, 'mt5') and self.bot.mt5:
+                            balance = self.bot.mt5.get_balance() or 0
+                            if balance > 0:
+                                self.bot.current_balance = balance
+                elif self.mt5_connector and self.mt5_connector.is_connected:
+                    # Dashboard connecté directement à MT5
+                    balance = self.mt5_connector.get_balance() or 0
+                    daily_profit = 0  # Non disponible directement
+                    total_trades = 0  # Non disponible directement
+                    winning_trades = 0  # Non disponible directement
+                    daily_trades = 0  # Non disponible directement
+                    positions = self.mt5_connector.get_open_positions() or {}
                 else:
-                    # Données de test si bot non disponible (mode standalone)
+                    # Mode test/démo - pas de connexion MT5
                     import random
                     balance = 10000 + (n * 5)  # Simulation croissance
                     daily_profit = random.uniform(-50, 100)
@@ -155,8 +385,28 @@ class TradingDashboard:
                 # Historique des trades
                 trades_history = self._create_trades_history()
 
+                # Métriques du modèle
+                model_metrics = self._create_model_metrics()
+
+                # Status d'entraînement
+                training_status = self._create_training_status()
+
+                # Graphique de performance du modèle
+                model_perf_fig = self._create_model_performance_graph()
+
+                # Status système
+                system_status = self._create_system_status()
+
+                # Section alertes
+                alerts_section = self._create_alerts_section()
+
+                # Contenu des logs
+                logs_content = self._get_logs_content()
+
                 return (balance_text, profit_text, profit_style, winrate_text,
-                        trades_text, performance_fig, positions_table, trades_history)
+                        trades_text, performance_fig, positions_table, trades_history,
+                        model_metrics, training_status, model_perf_fig,
+                        system_status, alerts_section, logs_content)
 
             except Exception as e:
                 logger.error(f"Erreur mise à jour dashboard: {e}")
@@ -167,10 +417,346 @@ class TradingDashboard:
                     xaxis_title="Temps",
                     yaxis_title="Balance ($)"
                 )
+                empty_model_fig = go.Figure()
+                empty_model_fig.update_layout(
+                    title="En attente de données modèle...",
+                    xaxis_title="Temps",
+                    yaxis_title="Score"
+                )
                 return ("$0.00", "$0.00", {'textAlign': 'center'}, "0%", "0",
                         empty_fig,
                         html.Div("Aucune position", style={'textAlign': 'center', 'padding': '20px'}),
-                        html.Div("Aucun trade", style={'textAlign': 'center', 'padding': '20px'}))
+                        html.Div("Aucun trade", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        empty_model_fig,
+                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
+                        "Chargement des logs...")
+
+    def _setup_button_callbacks(self):
+        """Configurer les callbacks pour les boutons"""
+        global _dashboard_instance
+
+        @_dashboard_instance.app.callback(
+            Output('start-bot-btn', 'children'),
+            [Input('start-bot-btn', 'n_clicks')]
+        )
+        def start_bot_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Vérifier si le bot n'est pas déjà en cours
+                    bot_already_running = False
+                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                        try:
+                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
+                                cmdline = proc.info['cmdline']
+                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
+                                    bot_already_running = True
+                                    break
+                        except:
+                            continue
+
+                    if not bot_already_running:
+                        # Lancer le bot en arrière-plan
+                        subprocess.Popen(['python', 'gold_bot.py'], 
+                                       cwd=os.getcwd(),
+                                       creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == 'nt' else 0)
+                        return "▶️ Démarrage..."
+                    else:
+                        return "▶️ Bot déjà actif"
+                except Exception as e:
+                    logger.error(f"Erreur démarrage bot: {e}")
+                    return "❌ Erreur démarrage"
+            return "▶️ Démarrer Bot"
+
+        @_dashboard_instance.app.callback(
+            Output('stop-bot-btn', 'children'),
+            [Input('stop-bot-btn', 'n_clicks')]
+        )
+        def stop_bot_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Trouver et tuer les processus du bot
+                    killed = False
+                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                        try:
+                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
+                                cmdline = proc.info['cmdline']
+                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
+                                    proc.kill()
+                                    killed = True
+                        except:
+                            continue
+
+                    if killed:
+                        return "⏹️ Arrêt en cours..."
+                    else:
+                        return "⏹️ Aucun bot trouvé"
+                except Exception as e:
+                    logger.error(f"Erreur arrêt bot: {e}")
+                    return "❌ Erreur arrêt"
+            return "⏹️ Arrêter Bot"
+
+        @_dashboard_instance.app.callback(
+            Output('restart-bot-btn', 'children'),
+            [Input('restart-bot-btn', 'n_clicks')]
+        )
+        def restart_bot_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # D'abord arrêter le bot
+                    killed = False
+                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                        try:
+                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
+                                cmdline = proc.info['cmdline']
+                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
+                                    proc.kill()
+                                    killed = True
+                        except:
+                            continue
+
+                    # Attendre un peu puis redémarrer
+                    def restart():
+                        import time
+                        time.sleep(2)
+                        subprocess.Popen(['python', 'gold_bot.py'], 
+                                       cwd=os.getcwd(),
+                                       creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == 'nt' else 0)
+
+                    threading.Thread(target=restart, daemon=True).start()
+                    return "🔄 Redémarrage..."
+                except Exception as e:
+                    logger.error(f"Erreur redémarrage bot: {e}")
+                    return "❌ Erreur redémarrage"
+            return "🔄 Redémarrer"
+
+        @_dashboard_instance.app.callback(
+            Output('view-logs-btn', 'children'),
+            [Input('view-logs-btn', 'n_clicks')]
+        )
+        def view_logs_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Ouvrir le fichier de logs avec l'éditeur par défaut
+                    log_file = 'logs/gold_bot.log'
+                    if os.path.exists(log_file):
+                        if os.name == 'nt':  # Windows
+                            os.startfile(log_file)
+                        else:  # Linux/Mac
+                            import subprocess
+                            subprocess.run(['xdg-open', log_file], check=False)
+                        return "📋 Logs ouverts"
+                    else:
+                        return "📋 Aucun log trouvé"
+                except Exception as e:
+                    logger.error(f"Erreur ouverture logs: {e}")
+                    # Fallback: afficher les logs dans la console du dashboard
+                    try:
+                        with open('logs/gold_bot.log', 'r', encoding='utf-8', errors='ignore') as f:
+                            logs_content = f.read()[-2000:]  # Derniers 2000 caractères
+                        logger.info(f"Contenu des logs:\n{logs_content}")
+                        return "📋 Logs affichés (console)"
+                    except:
+                        return "❌ Erreur ouverture"
+            return "📋 Voir Logs"
+
+        @_dashboard_instance.app.callback(
+            Output('config-modal', 'is_open') if HAS_DBC else Output('config-modal', 'style'),
+            [Input('config-btn', 'n_clicks'), Input('config-cancel-btn', 'n_clicks'), Input('config-save-btn', 'n_clicks')],
+            [State('config-modal', 'is_open') if HAS_DBC else State('config-modal', 'style'),
+             State('config-mt5-login', 'value'),
+             State('config-mt5-password', 'value'),
+             State('config-mt5-server', 'value'),
+             State('config-mt5-symbol', 'value'),
+             State('config-trading-mode', 'value'),
+             State('config-capital-profile', 'value'),
+             State('config-telegram-enabled', 'value') if HAS_DBC else State('config-telegram-enabled', 'value'),
+             State('config-telegram-token', 'value'),
+             State('config-telegram-chat-id', 'value'),
+             State('config-dashboard-enabled', 'value'),
+             State('config-dashboard-port', 'value'),
+             State('config-dashboard-auto-open', 'value'),
+             State('config-news-enabled', 'value'),
+             State('config-news-trading', 'value'),
+             State('config-news-stop-before', 'value')]
+        )
+        def config_modal_callback(n_clicks_config, n_clicks_cancel, n_clicks_save, is_open, 
+                                mt5_login, mt5_password, mt5_server, mt5_symbol,
+                                trading_mode, capital_profile, telegram_enabled, telegram_token, telegram_chat_id,
+                                dashboard_enabled, dashboard_port, dashboard_auto_open,
+                                news_enabled, news_trading, news_stop_before):
+            ctx = dash.callback_context
+            if not ctx.triggered:
+                return is_open  # Préserver l'état actuel lors du rechargement de page
+            
+            trigger_id = ctx.triggered[0]['prop_id'].split('.')[0]
+            
+            # Ouvrir le modal
+            if trigger_id == 'config-btn':
+                return True if HAS_DBC else {'display': 'block', 'position': 'fixed', 'zIndex': 1, 'left': 0, 'top': 0, 'width': '100%', 'height': '100%', 'overflow': 'auto', 'backgroundColor': 'rgba(0,0,0,0.4)'}
+            
+            # Fermer le modal
+            elif trigger_id == 'config-cancel-btn':
+                return False if HAS_DBC else {'display': 'none'}
+            
+            # Sauvegarder et fermer
+            elif trigger_id == 'config-save-btn':
+                try:
+                    # Charger la config actuelle
+                    config = _dashboard_instance._load_config()
+                    
+                    # Mettre à jour avec les nouvelles valeurs
+                    if 'mt5' not in config:
+                        config['mt5'] = {}
+                    config['mt5']['login'] = int(mt5_login) if mt5_login else 0
+                    config['mt5']['password'] = mt5_password or ''
+                    config['mt5']['server'] = mt5_server or ''
+                    config['mt5']['symbol'] = mt5_symbol or 'XAUUSD'
+                    
+                    if 'trading' not in config:
+                        config['trading'] = {}
+                    config['trading']['mode'] = trading_mode or 'demo'
+                    config['trading']['capital_profile'] = capital_profile or 'micro'
+                    
+                    if 'notifications' not in config:
+                        config['notifications'] = {}
+                    config['notifications']['enabled'] = bool(telegram_enabled)
+                    config['notifications']['telegram_bot_token'] = telegram_token or ''
+                    config['notifications']['telegram_chat_id'] = telegram_chat_id or ''
+                    
+                    if 'dashboard' not in config:
+                        config['dashboard'] = {}
+                    config['dashboard']['enabled'] = bool(dashboard_enabled)
+                    config['dashboard']['port'] = int(dashboard_port) if dashboard_port else 8050
+                    config['dashboard']['auto_open_browser'] = bool(dashboard_auto_open)
+                    
+                    if 'news' not in config:
+                        config['news'] = {}
+                    config['news']['enabled'] = bool(news_enabled)
+                    config['news']['enable_news_trading'] = bool(news_trading)
+                    config['news']['stop_before_news_min'] = int(news_stop_before) if news_stop_before else 15
+                    
+                    # Sauvegarder
+                    if _dashboard_instance._save_config(config):
+                        logger.info("✅ Configuration sauvegardée avec succès")
+                        return False if HAS_DBC else {'display': 'none'}
+                    else:
+                        logger.error("❌ Erreur lors de la sauvegarde")
+                        return True if HAS_DBC else {'display': 'block', 'position': 'fixed', 'zIndex': 1, 'left': 0, 'top': 0, 'width': '100%', 'height': '100%', 'overflow': 'auto', 'backgroundColor': 'rgba(0,0,0,0.4)'}
+                        
+                except Exception as e:
+                    logger.error(f"Erreur sauvegarde config: {e}")
+                    return True if HAS_DBC else {'display': 'block', 'position': 'fixed', 'zIndex': 1, 'left': 0, 'top': 0, 'width': '100%', 'height': '100%', 'overflow': 'auto', 'backgroundColor': 'rgba(0,0,0,0.4)'}
+            
+            return is_open
+
+        @_dashboard_instance.app.callback(
+            Output('config-btn', 'children'),
+            [Input('config-btn', 'n_clicks')]
+        )
+        def config_btn_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                return "⚙️ Configuration"
+            return "⚙️ Configuration"
+
+        @_dashboard_instance.app.callback(
+            Output('backtest-btn', 'children'),
+            [Input('backtest-btn', 'n_clicks')]
+        )
+        def backtest_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Lancer un backtest rapide
+                    def run_backtest():
+                        try:
+                            # Importer et lancer un backtest simple
+                            from backtester_advanced import AdvancedBacktester
+                            from advanced_ml_model import AdvancedTradingMLModel
+                            from technical_indicators import TechnicalIndicators
+                            import yaml
+
+                            with open('config.yaml', 'r', encoding='utf-8') as f:
+                                config = yaml.safe_load(f)
+
+                            indicators = TechnicalIndicators(config['indicators'])
+                            ml_model = AdvancedTradingMLModel(config['model'])
+
+                            # Charger le modèle
+                            if ml_model.load_model():
+                                # Charger des données récentes pour backtest
+                                import pandas as pd
+                                csv_files = [f for f in os.listdir('data') if f.endswith('.csv')]
+                                if csv_files:
+                                    latest_csv = max(csv_files, key=lambda x: os.path.getctime(os.path.join('data', x)))
+                                    df = pd.read_csv(os.path.join('data', latest_csv))
+                                    df_with_indicators = indicators.add_all_indicators(df)
+
+                                    backtester = AdvancedBacktester(config['strategy'], ml_model, indicators)
+                                    result = backtester.backtest_strategy(df_with_indicators)
+
+                                    if result:
+                                        logger.info(f"Backtest terminé - ROI: {result.get('roi', 0):.2f}%")
+                        except Exception as e:
+                            logger.error(f"Erreur backtest: {e}")
+
+                    threading.Thread(target=run_backtest, daemon=True).start()
+                    return "📊 Backtest lancé..."
+                except Exception as e:
+                    logger.error(f"Erreur lancement backtest: {e}")
+                    return "❌ Erreur backtest"
+            return "📊 Backtest"
+
+        @_dashboard_instance.app.callback(
+            Output('start-training-btn', 'children'),
+            [Input('start-training-btn', 'n_clicks')]
+        )
+        def start_training_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Vérifier si un entraînement n'est pas déjà en cours
+                    training_lock = 'models/training.lock'
+                    if os.path.exists(training_lock):
+                        return "🔄 Entraînement en cours..."
+
+                    # Lancer l'entraînement en arrière-plan
+                    def run_training():
+                        try:
+                            subprocess.run(['python', 'train_from_csv.py'], 
+                                         cwd=os.getcwd(),
+                                         capture_output=True)
+                        except Exception as e:
+                            logger.error(f"Erreur entraînement: {e}")
+
+                    threading.Thread(target=run_training, daemon=True).start()
+                    return "🔄 Entraînement lancé..."
+                except Exception as e:
+                    logger.error(f"Erreur lancement entraînement: {e}")
+                    return "❌ Erreur entraînement"
+            return "🔄 Lancer Entraînement"
+
+        @_dashboard_instance.app.callback(
+            Output('view-report-btn', 'children'),
+            [Input('view-report-btn', 'n_clicks')]
+        )
+        def view_report_callback(n_clicks):
+            if n_clicks and n_clicks > 0:
+                try:
+                    # Ouvrir le rapport des modèles
+                    report_file = 'models/models_report.json'
+                    if os.path.exists(report_file):
+                        if os.name == 'nt':  # Windows
+                            os.startfile(report_file)
+                        else:  # Linux/Mac
+                            subprocess.run(['xdg-open', report_file])
+                        return "📊 Rapport ouvert"
+                    else:
+                        return "📊 Aucun rapport"
+                except Exception as e:
+                    logger.error(f"Erreur ouverture rapport: {e}")
+                    return "❌ Erreur ouverture"
+            return "📊 Voir Rapport Détaillé"
 
     def _create_performance_graph(self):
         """Créer le graphique de performance"""
@@ -336,6 +922,764 @@ class TradingDashboard:
             logger.error(f"Erreur création historique: {e}")
             return html.Div("Erreur chargement historique")
 
+    def _create_model_metrics(self):
+        """Créer l'affichage des métriques du modèle"""
+        try:
+            # Charger le rapport des modèles
+            report_file = 'models/models_report.json'
+
+            if not os.path.exists(report_file):
+                return html.Div("Aucun rapport de modèle disponible", style={'textAlign': 'center', 'padding': '20px'})
+
+            with open(report_file, 'r') as f:
+                report = json.load(f)
+
+            if not report.get('models'):
+                return html.Div("Aucun modèle entraîné", style={'textAlign': 'center', 'padding': '20px'})
+
+            # Prendre le meilleur modèle
+            best_model_key = report.get('best_model')
+            if best_model_key and best_model_key in report['models']:
+                model = report['models'][best_model_key]
+                metrics = model.get('metrics', {})
+            else:
+                # Prendre le dernier modèle
+                latest_key = list(report['models'].keys())[-1]
+                model = report['models'][latest_key]
+                metrics = model.get('metrics', {})
+
+            # Créer l'affichage
+            metrics_display = html.Div([
+                html.Div([
+                    html.Span("Précision Test: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{metrics.get('test_accuracy', 0):.1%}", style={'color': '#3498db'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("F1-Score: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{metrics.get('f1', 0):.3f}", style={'color': '#e67e22'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("ROC AUC: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{metrics.get('roc_auc', 0):.3f}", style={'color': '#27ae60'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("Échantillons Entraînement: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{int(metrics.get('train_samples', 0)):,}", style={'color': '#9b59b6'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("Taille Modèle: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{model.get('size_mb', 0):.1f} MB", style={'color': '#34495e'})
+                ])
+            ])
+
+            return metrics_display
+
+        except Exception as e:
+            logger.error(f"Erreur chargement métriques modèle: {e}")
+            return html.Div("Erreur chargement métriques")
+
+    def _create_training_status(self):
+        """Créer l'affichage du status d'entraînement"""
+        try:
+            # Vérifier si un entraînement est en cours
+            training_lock = 'models/training.lock'
+            is_training = os.path.exists(training_lock)
+
+            # Dernière date d'entraînement
+            report_file = 'models/models_report.json'
+            last_training = "Jamais"
+
+            # Status d'entraînement
+            report = {}
+            if os.path.exists(report_file):
+                try:
+                    with open(report_file, 'r') as f:
+                        report = json.load(f)
+                    if report.get('generated_at'):
+                        # Convertir en datetime et formater
+                        dt = datetime.fromisoformat(report['generated_at'].replace('Z', '+00:00'))
+                        last_training = dt.strftime('%d/%m/%Y %H:%M')
+                except Exception as e:
+                    logger.warning(f"Erreur lecture rapport modèles: {e}")
+
+            status_display = html.Div([
+                html.Div([
+                    html.Span("Status: ", style={'fontWeight': 'bold'}),
+                    html.Span(
+                        "🟢 En cours" if is_training else "🔴 Arrêté",
+                        style={'color': '#27ae60' if is_training else '#e74c3c'}
+                    )
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("Dernier Entraînement: ", style={'fontWeight': 'bold'}),
+                    html.Span(last_training, style={'color': '#3498db'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("Modèles Disponibles: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{len(report.get('models', {}))}", style={'color': '#e67e22'})
+                ], style={'marginBottom': '20px'}),
+
+                # Boutons d'action
+                html.Div([
+                    html.Button(
+                        "🔄 Lancer Entraînement",
+                        id='start-training-btn',
+                        style={
+                            'backgroundColor': '#3498db',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 20px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'marginRight': '10px'
+                        }
+                    ),
+                    html.Button(
+                        "📊 Voir Rapport Détaillé",
+                        id='view-report-btn',
+                        style={
+                            'backgroundColor': '#27ae60',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 20px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer'
+                        }
+                    )
+                ])
+            ])
+
+            return status_display
+
+        except Exception as e:
+            logger.error(f"Erreur création status entraînement: {e}")
+            return html.Div("Erreur chargement status")
+
+    def _create_model_performance_graph(self):
+        """Créer le graphique d'évolution des performances du modèle"""
+        try:
+            report_file = 'models/models_report.json'
+
+            if not os.path.exists(report_file):
+                fig = go.Figure()
+                fig.update_layout(
+                    title="Aucune donnée de performance disponible",
+                    xaxis_title="Temps",
+                    yaxis_title="Précision"
+                )
+                return fig
+
+            with open(report_file, 'r') as f:
+                report = json.load(f)
+
+            if not report.get('models'):
+                fig = go.Figure()
+                fig.update_layout(
+                    title="Aucun modèle entraîné",
+                    xaxis_title="Temps",
+                    yaxis_title="Précision"
+                )
+                return fig
+
+            # Extraire les données pour le graphique
+            dates = []
+            accuracies = []
+            f1_scores = []
+
+            for model_key, model_data in report['models'].items():
+                # Convertir la clé en datetime (format YYYYMMDD_HHMMSS)
+                try:
+                    dt_str = model_key
+                    dt = datetime.strptime(dt_str, '%Y%m%d_%H%M%S')
+                    dates.append(dt)
+                    accuracies.append(model_data.get('metrics', {}).get('test_accuracy', 0))
+                    f1_scores.append(model_data.get('metrics', {}).get('f1', 0))
+                except ValueError:
+                    continue
+
+            # Trier par date
+            if dates:
+                sorted_data = sorted(zip(dates, accuracies, f1_scores))
+                dates, accuracies, f1_scores = zip(*sorted_data)
+
+            fig = go.Figure()
+
+            if dates:
+                fig.add_trace(go.Scatter(
+                    x=dates,
+                    y=accuracies,
+                    mode='lines+markers',
+                    name='Précision Test',
+                    line=dict(color='#3498db', width=3),
+                    marker=dict(size=8)
+                ))
+
+                fig.add_trace(go.Scatter(
+                    x=dates,
+                    y=f1_scores,
+                    mode='lines+markers',
+                    name='F1-Score',
+                    line=dict(color='#e67e22', width=3),
+                    marker=dict(size=8)
+                ))
+
+            fig.update_layout(
+                title="Évolution des Performances du Modèle",
+                xaxis_title="Date d'Entraînement",
+                yaxis_title="Score",
+                hovermode='x unified',
+                template='plotly_white',
+                legend=dict(
+                    yanchor="top",
+                    y=0.99,
+                    xanchor="left",
+                    x=0.01
+                )
+            )
+
+            return fig
+
+        except Exception as e:
+            logger.error(f"Erreur création graphique modèle: {e}")
+            return go.Figure()
+
+    def _create_system_status(self):
+        """Créer l'affichage du status système"""
+        try:
+            # Vérifier si le bot est en cours d'exécution
+            import psutil
+            import platform
+
+            # Vérifier d'abord si on a une instance de bot connectée
+            bot_running = False
+            if self.bot and hasattr(self.bot, 'is_running'):
+                bot_running = self.bot.is_running
+            else:
+                # Fallback: vérifier les processus Python
+                for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                    try:
+                        if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
+                            cmdline = proc.info['cmdline']
+                            if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
+                                bot_running = True
+                                break
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        continue
+
+            # Informations système
+            cpu_percent = psutil.cpu_percent(interval=1)
+            memory = psutil.virtual_memory()
+            disk = psutil.disk_usage('/')
+
+            # Dernière activité du log
+            last_log_time = "Inconnue"
+            log_file = 'logs/gold_bot.log'
+            if os.path.exists(log_file):
+                try:
+                    last_modified = os.path.getmtime(log_file)
+                    dt = datetime.fromtimestamp(last_modified)
+                    last_log_time = dt.strftime('%d/%m/%Y %H:%M:%S')
+                except:
+                    pass
+
+            status_display = html.Div([
+                html.Div([
+                    html.Span("🤖 Bot: ", style={'fontWeight': 'bold'}),
+                    html.Span(
+                        "🟢 Actif" if bot_running else "🔴 Inactif",
+                        style={'color': '#27ae60' if bot_running else '#e74c3c'}
+                    )
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("📡 MT5: ", style={'fontWeight': 'bold'}),
+                    html.Span(
+                        "🟢 Connecté" if (self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected) or (self.mt5_connector and self.mt5_connector.is_connected) else "🔴 Déconnecté",
+                        style={'color': '#27ae60' if (self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected) or (self.mt5_connector and self.mt5_connector.is_connected) else '#e74c3c'}
+                    )
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("📊 Données: ", style={'fontWeight': 'bold'}),
+                    html.Span(
+                        "MT5 Réelles" if ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)) else "Mode Test",
+                        style={'color': '#27ae60' if ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)) else '#f39c12'}
+                    )
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("💻 CPU: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{cpu_percent:.1f}%", style={'color': '#3498db'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("🧠 RAM: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{memory.percent:.1f}% ({memory.used//1024//1024}MB)", style={'color': '#e67e22'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("💾 Disque: ", style={'fontWeight': 'bold'}),
+                    html.Span(f"{disk.percent:.1f}%", style={'color': '#9b59b6'})
+                ], style={'marginBottom': '10px'}),
+
+                html.Div([
+                    html.Span("📅 Dernière Activité: ", style={'fontWeight': 'bold'}),
+                    html.Span(last_log_time, style={'color': '#34495e'})
+                ])
+            ])
+
+            return status_display
+
+        except Exception as e:
+            logger.error(f"Erreur création status système: {e}")
+            return html.Div("Erreur chargement status système")
+
+    def _create_quick_controls(self):
+        """Créer les contrôles rapides"""
+        try:
+            controls = html.Div([
+                html.Div([
+                    html.Button(
+                        "▶️ Démarrer Bot",
+                        id='start-bot-btn',
+                        style={
+                            'backgroundColor': '#27ae60',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    ),
+                    html.Button(
+                        "⏹️ Arrêter Bot",
+                        id='stop-bot-btn',
+                        style={
+                            'backgroundColor': '#e74c3c',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    )
+                ], style={'marginBottom': '15px'}),
+
+                html.Div([
+                    html.Button(
+                        "🔄 Redémarrer",
+                        id='restart-bot-btn',
+                        style={
+                            'backgroundColor': '#f39c12',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    ),
+                    html.Button(
+                        "📋 Voir Logs",
+                        id='view-logs-btn',
+                        style={
+                            'backgroundColor': '#3498db',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    )
+                ], style={'marginBottom': '15px'}),
+
+                html.Div([
+                    html.Button(
+                        "⚙️ Configuration",
+                        id='config-btn',
+                        style={
+                            'backgroundColor': '#9b59b6',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    ),
+                    html.Button(
+                        "📊 Backtest",
+                        id='backtest-btn',
+                        style={
+                            'backgroundColor': '#1abc9c',
+                            'color': 'white',
+                            'border': 'none',
+                            'padding': '10px 15px',
+                            'borderRadius': '5px',
+                            'cursor': 'pointer',
+                            'margin': '5px',
+                            'width': '45%'
+                        }
+                    )
+                ])
+            ])
+
+            return controls
+
+        except Exception as e:
+            logger.error(f"Erreur création contrôles: {e}")
+            return html.Div("Erreur chargement contrôles")
+
+    def _create_alerts_section(self):
+        """Créer la section des alertes"""
+        try:
+            alerts = []
+
+            # Vérifier les échecs récents
+            failures_file = 'logs/trading_failures.json'
+            if os.path.exists(failures_file):
+                try:
+                    with open(failures_file, 'r') as f:
+                        failures = json.load(f)
+                    if failures:
+                        recent_failures = len([f for f in failures if datetime.fromisoformat(f.get('timestamp', '2020-01-01')).date() == datetime.now().date()])
+                        if recent_failures > 0:
+                            alerts.append(html.Div([
+                                html.Span("⚠️ ", style={'color': '#f39c12', 'fontSize': '18px'}),
+                                html.Span(f"{recent_failures} échec(s) de trading aujourd'hui", style={'color': '#f39c12'})
+                            ], style={'marginBottom': '10px'}))
+                except:
+                    pass
+
+            # Vérifier les news à venir (si news_detector existe)
+            try:
+                from news_detector import NewsDetector
+                news_detector = NewsDetector(self.config)
+                upcoming_news = news_detector.get_upcoming_high_impact_news(hours_ahead=24)
+
+                if upcoming_news:
+                    alerts.append(html.Div([
+                        html.Span("📰 ", style={'color': '#3498db', 'fontSize': '18px'}),
+                        html.Span(f"{len(upcoming_news)} news importante(s) dans les 24h", style={'color': '#3498db'})
+                    ], style={'marginBottom': '10px'}))
+            except ImportError:
+                pass
+            except Exception as e:
+                logger.warning(f"Erreur chargement news: {e}")
+
+            # Alerte si pas d'alertes
+            if not alerts:
+                alerts.append(html.Div([
+                    html.Span("✅ ", style={'color': '#27ae60', 'fontSize': '18px'}),
+                    html.Span("Aucune alerte active", style={'color': '#27ae60'})
+                ]))
+
+            # Alerte si mode test (pas de données MT5 réelles)
+            if not ((self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected and getattr(self.bot, 'current_balance', 0) > 0) or (self.mt5_connector and self.mt5_connector.is_connected)):
+                alerts.append(html.Div([
+                    html.Span("⚠️ ", style={'color': '#f39c12', 'fontSize': '18px'}),
+                    html.Span("Mode test actif - Pas de données MT5 réelles", style={'color': '#f39c12'})
+                ], style={'marginBottom': '10px'}))
+
+            return html.Div(alerts)
+
+        except Exception as e:
+            logger.error(f"Erreur création alertes: {e}")
+            return html.Div("Erreur chargement alertes")
+
+    def _get_logs_content(self):
+        """Récupérer le contenu des logs récents"""
+        log_file = 'logs/gold_bot.log'
+
+        if not os.path.exists(log_file):
+            return "Aucun fichier de log trouvé."
+
+        # Lire les dernières 50 lignes
+        with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
+            lines = f.readlines()
+
+        # Prendre les 50 dernières lignes
+        recent_lines = lines[-50:] if len(lines) > 50 else lines
+
+        # Formater pour l'affichage
+        logs_content = ""
+        for line in recent_lines:
+            # Nettoyer et formater
+            line = line.strip()
+            if line:
+                logs_content += line + "\n"
+
+        return logs_content if logs_content else "Logs vides."
+
+    def _create_config_modal(self):
+        """Créer le modal de configuration"""
+        # Charger la configuration actuelle
+        config = self._load_config()
+
+        if HAS_DBC:
+            modal = dbc.Modal([
+                dbc.ModalHeader(dbc.ModalTitle("⚙️ Configuration du Bot")),
+                dbc.ModalBody([
+                    # Section MT5
+                    html.H4("🔗 Connexion MetaTrader 5", style={'marginTop': '20px', 'marginBottom': '15px'}),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Login MT5"),
+                            dbc.Input(
+                                id='config-mt5-login',
+                                type='number',
+                                value=config.get('mt5', {}).get('login', 0),
+                                placeholder="Numéro de compte MT5"
+                            )
+                        ], width=6),
+                        dbc.Col([
+                            dbc.Label("Mot de passe"),
+                            dbc.Input(
+                                id='config-mt5-password',
+                                type='password',
+                                value=config.get('mt5', {}).get('password', ''),
+                                placeholder="Mot de passe MT5"
+                            )
+                        ], width=6)
+                    ]),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Serveur"),
+                            dbc.Input(
+                                id='config-mt5-server',
+                                value=config.get('mt5', {}).get('server', ''),
+                                placeholder="ex: ICMarkets-Demo"
+                            )
+                        ], width=6),
+                        dbc.Col([
+                            dbc.Label("Symbole"),
+                            dbc.Input(
+                                id='config-mt5-symbol',
+                                value=config.get('mt5', {}).get('symbol', 'XAUUSD'),
+                                placeholder="XAUUSD"
+                            )
+                        ], width=6)
+                    ]),
+
+                    # Section Trading
+                    html.H4("📊 Mode de Trading", style={'marginTop': '30px', 'marginBottom': '15px'}),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Mode"),
+                            dbc.Select(
+                                id='config-trading-mode',
+                                options=[
+                                    {'label': 'Demo', 'value': 'demo'},
+                                    {'label': 'Real', 'value': 'real'}
+                                ],
+                                value=config.get('trading', {}).get('mode', 'demo')
+                            )
+                        ], width=6),
+                        dbc.Col([
+                            dbc.Label("Profil Capital"),
+                            dbc.Select(
+                                id='config-capital-profile',
+                                options=[
+                                    {'label': 'Micro (10-100 USD)', 'value': 'micro'},
+                                    {'label': 'Small (100-500 USD)', 'value': 'small'},
+                                    {'label': 'Medium (500-2000 USD)', 'value': 'medium'},
+                                    {'label': 'Large (2000+ USD)', 'value': 'large'},
+                                    {'label': 'Scalping', 'value': 'scalping'}
+                                ],
+                                value=config.get('trading', {}).get('capital_profile', 'micro')
+                            )
+                        ], width=6)
+                    ]),
+
+                    # Section Telegram
+                    html.H4("📱 Notifications Telegram", style={'marginTop': '30px', 'marginBottom': '15px'}),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Activé"),
+                            dbc.Checkbox(
+                                id='config-telegram-enabled',
+                                value=config.get('notifications', {}).get('enabled', False)
+                            )
+                        ], width=3),
+                        dbc.Col([
+                            dbc.Label("Bot Token"),
+                            dbc.Input(
+                                id='config-telegram-token',
+                                value=config.get('notifications', {}).get('telegram_bot_token', ''),
+                                placeholder="Token du bot Telegram"
+                            )
+                        ], width=9)
+                    ]),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Chat ID"),
+                            dbc.Input(
+                                id='config-telegram-chat-id',
+                                value=config.get('notifications', {}).get('telegram_chat_id', ''),
+                                placeholder="Votre Chat ID Telegram"
+                            )
+                        ], width=12)
+                    ]),
+
+                    # Section Dashboard
+                    html.H4("🖥️ Dashboard", style={'marginTop': '30px', 'marginBottom': '15px'}),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Activé"),
+                            dbc.Checkbox(
+                                id='config-dashboard-enabled',
+                                value=config.get('dashboard', {}).get('enabled', True)
+                            )
+                        ], width=3),
+                        dbc.Col([
+                            dbc.Label("Port"),
+                            dbc.Input(
+                                id='config-dashboard-port',
+                                type='number',
+                                value=config.get('dashboard', {}).get('port', 8050)
+                            )
+                        ], width=3),
+                        dbc.Col([
+                            dbc.Label("Auto-ouvrir navigateur"),
+                            dbc.Checkbox(
+                                id='config-dashboard-auto-open',
+                                value=config.get('dashboard', {}).get('auto_open_browser', True)
+                            )
+                        ], width=6)
+                    ]),
+
+                    # Section News
+                    html.H4("📰 Gestion des News", style={'marginTop': '30px', 'marginBottom': '15px'}),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label("Activé"),
+                            dbc.Checkbox(
+                                id='config-news-enabled',
+                                value=config.get('news', {}).get('enabled', True)
+                            )
+                        ], width=3),
+                        dbc.Col([
+                            dbc.Label("Trading pendant news"),
+                            dbc.Checkbox(
+                                id='config-news-trading',
+                                value=config.get('news', {}).get('enable_news_trading', False)
+                            )
+                        ], width=4),
+                        dbc.Col([
+                            dbc.Label("Arrêt avant news (min)"),
+                            dbc.Input(
+                                id='config-news-stop-before',
+                                type='number',
+                                value=config.get('news', {}).get('stop_before_news_min', 15)
+                            )
+                        ], width=5)
+                    ])
+                ]),
+                dbc.ModalFooter([
+                    dbc.Button("❌ Annuler", id="config-cancel-btn", className="ml-auto"),
+                    dbc.Button("💾 Sauvegarder", id="config-save-btn", color="success")
+                ])
+            ], id="config-modal", size="xl", is_open=False)
+        else:
+            # Fallback sans dbc
+            modal = html.Div([
+                html.Div([
+                    html.H3("⚙️ Configuration du Bot"),
+                    html.Div([
+                        # Champs de configuration simplifiés
+                        html.Label("MT5 Login:"),
+                        dcc.Input(id='config-mt5-login', type='number', value=config.get('mt5', {}).get('login', 0)),
+                        html.Br(),
+                        html.Label("MT5 Password:"),
+                        dcc.Input(id='config-mt5-password', type='password', value=config.get('mt5', {}).get('password', '')),
+                        html.Br(),
+                        html.Label("MT5 Server:"),
+                        dcc.Input(id='config-mt5-server', value=config.get('mt5', {}).get('server', '')),
+                        html.Br(),
+                        html.Label("Trading Mode:"),
+                        dcc.Dropdown(
+                            id='config-trading-mode',
+                            options=[{'label': 'Demo', 'value': 'demo'}, {'label': 'Real', 'value': 'real'}],
+                            value=config.get('trading', {}).get('mode', 'demo')
+                        ),
+                        html.Br(),
+                        html.Label("Capital Profile:"),
+                        dcc.Dropdown(
+                            id='config-capital-profile',
+                            options=[
+                                {'label': 'Micro (10-100 USD)', 'value': 'micro'},
+                                {'label': 'Small (100-500 USD)', 'value': 'small'},
+                                {'label': 'Medium (500-2000 USD)', 'value': 'medium'},
+                                {'label': 'Large (2000+ USD)', 'value': 'large'},
+                                {'label': 'Scalping', 'value': 'scalping'}
+                            ],
+                            value=config.get('trading', {}).get('capital_profile', 'micro')
+                        ),
+                        html.Br(),
+                        html.Label("Telegram Enabled:"),
+                        dcc.Checklist(
+                            id='config-telegram-enabled',
+                            options=[{'label': 'Activé', 'value': 'enabled'}],
+                            value=['enabled'] if config.get('notifications', {}).get('enabled', False) else []
+                        ),
+                        html.Br(),
+                        html.Label("Telegram Bot Token:"),
+                        dcc.Input(id='config-telegram-token', value=config.get('notifications', {}).get('telegram_bot_token', '')),
+                        html.Br(),
+                        html.Label("Telegram Chat ID:"),
+                        dcc.Input(id='config-telegram-chat-id', value=config.get('notifications', {}).get('telegram_chat_id', '')),
+                        html.Br(),
+                        html.Button("💾 Sauvegarder", id="config-save-btn", style={'marginRight': '10px'}),
+                        html.Button("❌ Annuler", id="config-cancel-btn")
+                    ], style={'padding': '20px'})
+                ], id="config-modal", style={
+                    'display': 'none',
+                    'position': 'fixed',
+                    'zIndex': 1,
+                    'left': 0,
+                    'top': 0,
+                    'width': '100%',
+                    'height': '100%',
+                    'overflow': 'auto',
+                    'backgroundColor': 'rgba(0,0,0,0.4)'
+                })
+            ])
+
+        return modal
+
+    def _load_config(self):
+        """Charger la configuration depuis le fichier"""
+        try:
+            with open('config.yaml', 'r', encoding='utf-8') as f:
+                return yaml.safe_load(f)
+        except Exception as e:
+            logger.error(f"Erreur chargement config: {e}")
+            return {}
+
+    def _save_config(self, config_data):
+        """Sauvegarder la configuration dans le fichier"""
+        try:
+            with open('config.yaml', 'w', encoding='utf-8') as f:
+                yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+            return True
+        except Exception as e:
+            logger.error(f"Erreur sauvegarde config: {e}")
+            return False
+
     def run(self, debug=False):
         """
         Lancer le dashboard
@@ -383,15 +1727,30 @@ class TradingDashboard:
 
 # Test standalone
 if __name__ == "__main__":
-    # Configuration de test
-    test_config = {
-        'dashboard': {
-            'enabled': True,
-            'port': 8050,
-            'host': '127.0.0.1',
-            'auto_open_browser': True
+    # Charger la configuration complète depuis config.yaml
+    try:
+        with open('config.yaml', 'r', encoding='utf-8') as f:
+            import yaml
+            test_config = yaml.safe_load(f)
+    except Exception as e:
+        print(f"Erreur chargement config.yaml: {e}")
+        # Configuration de fallback
+        test_config = {
+            'dashboard': {
+                'enabled': True,
+                'port': 8050,
+                'host': '127.0.0.1',
+                'auto_open_browser': True
+            },
+            'mt5': {
+                'login': 0,
+                'password': '',
+                'server': '',
+                'symbol': 'XAUUSD'
+            }
         }
-    }
 
     dashboard = TradingDashboard(test_config)
+    # Désactiver l'ouverture automatique du navigateur pour éviter les erreurs
+    dashboard.auto_open = False
     dashboard.run(debug=True)

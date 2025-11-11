@@ -28,6 +28,7 @@ colorlog>=6.7.0          # Logging coloré
 pytz>=2023.3             # Timezone
 python-dateutil>=2.8.0   # Date utils
 scipy>=1.11.0            # Math
+psutil>=5.9.0            # System monitoring
 
 # ============================================
 # RECOMMANDÉ - ML Avancé

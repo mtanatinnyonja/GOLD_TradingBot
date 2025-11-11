@@ -1,319 +1,195 @@
-# Configuration du Bot de Trading GOLD (XAU/USD)
-# ================================================
-
-# Connexion MetaTrader 5 (GOLD sur Forex)
 mt5:
-  login: 0  # Votre numéro de compte MT5 (0 = utilise le compte connecté)
-  password: ""  # Mot de passe (vide = utilise le compte connecté)
-  server: ""  # Serveur du broker (ex: "ICMarkets-Demo")
-  symbol: "XAUUSD"  # GOLD sur forex
-  
-# Mode de trading
+  login: 0
+  password: ''
+  server: ''
+  symbol: XAUUSD
 trading:
-  mode: "demo"  # "demo" ou "real" (TOUJOURS commencer en demo!)
-  platform: "mt5"  # "mt5" pour GOLD
-  
-  # PROFIL DE CAPITAL - Choisissez selon votre capital
-  # "micro"   : 10-100 USD   (débutants, micro lots)
-  # "small"   : 100-500 USD  (petits comptes)
-  # "medium"  : 500-2000 USD (comptes moyens)
-  # "large"   : 2000+ USD    (comptes importants)
-  # "scalping": Trading rapide M5/M15 (tous capitaux)
-  capital_profile: "micro"  # ← CHANGEZ ICI selon votre capital, "deriv" pour VIX
-  
-# ═══════════════════════════════════════════════════════════════
-# PROFILS DE CAPITAL - Paramètres adaptés selon votre budget
-# ═══════════════════════════════════════════════════════════════
-
-# PROFIL MICRO (10-100 USD) - Adapté pour 10-15 trades/jour
+  mode: demo
+  platform: mt5
+  capital_profile: micro
 capital_profiles:
   micro:
-    risk_per_trade_percent: 1.0  # 🔄 RÉDUIT: 1% (plus de trades possibles)
-    max_daily_trades: 15  # 🔄 AUGMENTÉ: 15 trades/jour maximum
-    max_daily_loss_percent: 8.0  # 🔄 AJUSTÉ: 8% (plus permissif)
-    
-    # TP/SL adaptés (plus petits objectifs pour plus de fréquence)
-    take_profit_pips: 30  # 🔄 RÉDUIT: 3 USD pour 0.01 lot (plus de trades)
-    stop_loss_pips: 20  # 🔄 RÉDUIT: 2 USD pour 0.01 lot (plus de trades)
-    trailing_stop: false  # Désactivé pour micro capital
+    risk_per_trade_percent: 1.0
+    max_daily_trades: 15
+    max_daily_loss_percent: 8.0
+    take_profit_pips: 30
+    stop_loss_pips: 20
+    trailing_stop: false
     trailing_stop_pips: 15
-    
-    # Taille fixe pour micro capital
-    min_lots: 0.01  # 0.01 lot = 1 oz GOLD
-    max_lots: 0.01  # Toujours 0.01 lot (sécurité)
-    use_fixed_lot: true  # Utiliser taille fixe au lieu du calcul
+    min_lots: 0.01
+    max_lots: 0.01
+    use_fixed_lot: true
     fixed_lot_size: 0.01
-  
-  # PROFIL SMALL (100-500 USD) - Petit compte
   small:
-    risk_per_trade_percent: 1.5  # 1.5% du capital
-    max_daily_trades: 8  # Maximum 8 trades/jour
-    max_daily_loss_percent: 8.0  # Arrêt si perte > 8%
-    
-    take_profit_pips: 100  # 10 USD pour 0.01 lot
-    stop_loss_pips: 50  # 5 USD pour 0.01 lot
+    risk_per_trade_percent: 1.5
+    max_daily_trades: 8
+    max_daily_loss_percent: 8.0
+    take_profit_pips: 100
+    stop_loss_pips: 50
     trailing_stop: true
     trailing_stop_pips: 40
-    
     min_lots: 0.01
-    max_lots: 0.05  # Max 0.05 lot
-    use_fixed_lot: false  # Calcul automatique
+    max_lots: 0.05
+    use_fixed_lot: false
     fixed_lot_size: 0.01
-  
-  # PROFIL MEDIUM (500-2000 USD) - Compte moyen
   medium:
-    risk_per_trade_percent: 1.0  # 1% du capital
-    max_daily_trades: 12  # Maximum 12 trades/jour
-    max_daily_loss_percent: 6.0  # Arrêt si perte > 6%
-    
-    take_profit_pips: 150  # 15 USD pour 0.01 lot
-    stop_loss_pips: 75  # 7.5 USD pour 0.01 lot
+    risk_per_trade_percent: 1.0
+    max_daily_trades: 12
+    max_daily_loss_percent: 6.0
+    take_profit_pips: 150
+    stop_loss_pips: 75
     trailing_stop: true
     trailing_stop_pips: 60
-    
     min_lots: 0.01
-    max_lots: 0.20  # Max 0.20 lot
+    max_lots: 0.2
     use_fixed_lot: false
     fixed_lot_size: 0.01
-  
-  # PROFIL LARGE (2000+ USD) - Compte important
   large:
-    risk_per_trade_percent: 1.0  # 1% du capital
-    max_daily_trades: 15  # Maximum 15 trades/jour
-    max_daily_loss_percent: 5.0  # Arrêt si perte > 5%
-    
-    take_profit_pips: 200  # 20 USD pour 0.01 lot
-    stop_loss_pips: 100  # 10 USD pour 0.01 lot
+    risk_per_trade_percent: 1.0
+    max_daily_trades: 15
+    max_daily_loss_percent: 5.0
+    take_profit_pips: 200
+    stop_loss_pips: 100
     trailing_stop: true
     trailing_stop_pips: 80
-    
     min_lots: 0.01
-    max_lots: 1.0  # Max 1 lot
+    max_lots: 1.0
     use_fixed_lot: false
     fixed_lot_size: 0.01
-
-  # PROFIL SCALPING - Trading rapide M5/M15
   scalping:
-    risk_per_trade_percent: 1.5  # 1.5% par trade (plus fréquent)
-    max_daily_trades: 50  # Beaucoup de trades courts
-    max_daily_loss_percent: 8.0  # Arrêt si perte > 8%
-    
-    # TP/SL très serrés pour scalping
-    take_profit_pips: 15  # 1.5 USD pour 0.01 lot (objectif rapide)
-    stop_loss_pips: 8   # 0.8 USD pour 0.01 lot (SL serré)
+    risk_per_trade_percent: 1.5
+    max_daily_trades: 50
+    max_daily_loss_percent: 8.0
+    take_profit_pips: 15
+    stop_loss_pips: 8
     trailing_stop: true
-    trailing_stop_pips: 5  # Trailing très serré
-    
-    # Taille adaptative
+    trailing_stop_pips: 5
     min_lots: 0.01
-    max_lots: 0.10  # Max 0.10 lot pour scalping
-    use_fixed_lot: false  # Calcul auto selon capital
+    max_lots: 0.1
+    use_fixed_lot: false
     fixed_lot_size: 0.01
-
-# Paramètres de trading (chargés selon le profil choisi)
 strategy:
-  # Ces valeurs seront écrasées par le profil sélectionné
-  timeframe: "H1"  # Timeframe principal (M1, M5, M15, M30, H1, H4)
-  confirmation_timeframe: "M30"  # Confirmation
-  trend_timeframe: "H4"  # Détection tendance
-  
-  # Mode scalping (si profil = "scalping")
-  scalping_timeframe: "M5"  # M5 pour scalping rapide
-  scalping_confirmation: "M15"  # M15 pour confirmation scalping
-  
-  # Gestion du risque (écrasé par le profil)
+  timeframe: H1
+  confirmation_timeframe: M30
+  trend_timeframe: H4
+  scalping_timeframe: M5
+  scalping_confirmation: M15
   risk_per_trade_percent: 1.0
   max_daily_trades: 15
   max_daily_loss_percent: 5.0
-  
-  # Take Profit / Stop Loss (écrasé par le profil)
   take_profit_pips: 200
   stop_loss_pips: 100
   trailing_stop: true
   trailing_stop_pips: 80
-  
-  # Taille des positions (écrasé par le profil)
   min_lots: 0.01
   max_lots: 1.0
-  use_fixed_lot: false  # true = taille fixe, false = calcul auto
-  fixed_lot_size: 0.01  # Utilisé si use_fixed_lot = true
-  
-# Gestion des NEWS économiques
+  use_fixed_lot: false
+  fixed_lot_size: 0.01
 news:
-  enabled: true  # Activer la détection des news
-  
-  # Protection API (éviter erreur 429)
-  min_api_interval_sec: 300  # 5 minutes minimum entre appels API
-  disable_on_rate_limit: true  # Désactiver temporairement si trop d'erreurs 429
-  
-  # Arrêt du trading avant/après news
-  stop_before_news_min: 15  # Arrêter 15 min avant une news importante
-  stop_after_news_min: 30  # Attendre 30 min après la news
-  
-  # Trading pendant les news (AVANCÉ - Risqué !)
-  enable_news_trading: false  # false = Éviter les news, true = Trader les news
-  news_trade_multiplier: 2.0  # Multiplier le TP/SL pendant les news (plus volatil)
-  
-  # Types de news à surveiller
-  monitor_high_impact: true  # Surveiller les news haute importance (NFP, FED, etc.)
-  monitor_medium_impact: true  # Surveiller les news moyenne importance
-  
-  # Pays à surveiller (GOLD réagit surtout aux USA)
-  countries: ["USD", "US", "USA"]
-  
-  # Mise à jour du calendrier
-  update_interval_hours: 1  # Mettre à jour le calendrier toutes les heures
-  
-# Indicateurs techniques (adaptés pour GOLD)
+  enabled: true
+  min_api_interval_sec: 300
+  disable_on_rate_limit: true
+  stop_before_news_min: 15
+  stop_after_news_min: 30
+  enable_news_trading: false
+  news_trade_multiplier: 2.0
+  monitor_high_impact: true
+  monitor_medium_impact: true
+  countries:
+  - USD
+  - US
+  - USA
+  update_interval_hours: 1
 indicators:
-  # EMAs - Plus longues pour GOLD (tendances plus durables)
   ema_fast: 20
   ema_medium: 50
   ema_slow: 200
-  
-  # RSI
   rsi_period: 14
   rsi_overbought: 70
   rsi_oversold: 30
-  
-  # Bollinger Bands - Plus larges pour GOLD
   bollinger_period: 20
   bollinger_std: 2.5
-  
-  # MACD - Adapté pour H1
   macd_fast: 12
   macd_slow: 26
   macd_signal: 9
-  
-  # ATR - Important pour GOLD (volatilité)
   atr_period: 14
-  atr_multiplier: 2.0  # Pour ajuster le SL dynamiquement
-  
-# Modèle Machine Learning (optimisé pour GOLD - MODE ACTIF)
+  atr_multiplier: 2.0
 model:
-  type: "random_forest"  # "random_forest", "xgboost"
-  lookback_candles: 20  # Réduit pour avoir plus de données utilisables
-  retrain_every_days: 14  # Réentraîner toutes les 2 semaines
-  min_confidence: 0.50  # 🔄 RÉDUIT: 50% pour beaucoup plus de trades
-  
-  # Features spécifiques à GOLD
-  use_dxy_correlation: true  # Corrélation avec Dollar Index
-  use_oil_correlation: true  # Corrélation avec le pétrole
-  use_vix_correlation: true  # Corrélation avec la volatilité
-
-# IA LSTM Avancée (Optionnel - nécessite TensorFlow)
+  type: random_forest
+  lookback_candles: 20
+  retrain_every_days: 14
+  min_confidence: 0.5
+  use_dxy_correlation: true
+  use_oil_correlation: true
+  use_vix_correlation: true
 advanced_ai:
-  enabled: true  # true = Activer IA LSTM (nécessite: pip install tensorflow)
-  
-  # Configuration LSTM
-  lstm_sequence_length: 60  # 60 bougies pour prédiction
-  lstm_layers: [128, 64, 32]  # Architecture réseau
-  dropout_rate: 0.3  # Prévention overfitting
-  learning_rate: 0.001  # Vitesse apprentissage
-  
-  # Entraînement
-  epochs: 100  # Nombre d'époques
-  batch_size: 32  # Taille des lots
-  validation_split: 0.2  # 20% validation
-  
-  # Poids dans décision finale - MODE ACTIF
-  lstm_weight: 0.3  # 🔄 RÉDUIT: 30% IA + 70% ML (plus permissif)
-  ensemble_min_confidence: 0.55  # 🔄 RÉDUIT: 55% minimum (plus de trades)
-
-# Réentraînement automatique du modèle ML
+  enabled: true
+  lstm_sequence_length: 60
+  lstm_layers:
+  - 128
+  - 64
+  - 32
+  dropout_rate: 0.3
+  learning_rate: 0.001
+  epochs: 100
+  batch_size: 32
+  validation_split: 0.2
+  lstm_weight: 0.3
+  ensemble_min_confidence: 0.55
 auto_retraining:
-  enabled: true  # Activer le réentraînement automatique en arrière-plan
-  
-  # Conditions de déclenchement
-  retrain_interval_hours: 24  # Réentraîner toutes les 24 heures
-  retrain_min_trades: 10  # OU après 10 trades minimum
-  
-  # Paramètres de sécurité
-  max_retrain_per_day: 2  # Maximum 2 réentraînement par jour
-  skip_if_trading_active: false  # Ne pas réentraîner si positions ouvertes
-  
-  # Utilisation des données
-  use_latest_csv_only: true  # Utiliser seulement le dernier fichier CSV
-  keep_model_backup: true  # Garder une sauvegarde du modèle précédent
-  
-  # Téléchargement automatique de données
-  auto_download_data: true  # Télécharger automatiquement plus de données
-  download_interval_hours: 12  # Télécharger toutes les 12 heures
-  download_candles_count: 50000  # Nombre de bougies à télécharger (50k = ~1 an)
-  download_timeframe: "H1"  # Timeframe pour les nouvelles données
-  
-  # Notifications
-  notify_on_retrain: true  # Notifier lors du réentraînement
-  notify_on_failure: true  # Notifier en cas d'échec
-
-# Apprentissage des échecs (Auto-amélioration)
+  enabled: true
+  retrain_interval_hours: 24
+  retrain_min_trades: 10
+  max_retrain_per_day: 2
+  skip_if_trading_active: false
+  use_latest_csv_only: true
+  keep_model_backup: true
+  auto_download_data: true
+  download_interval_hours: 12
+  download_candles_count: 50000
+  download_timeframe: H1
+  notify_on_retrain: true
+  notify_on_failure: true
 failure_learning:
-  enabled: true  # Activer l'apprentissage des échecs
-  
-  # Stockage des échecs
-  max_failures_stored: 1000  # Garder les 1000 derniers échecs
-  analysis_interval_hours: 24  # Analyser les patterns toutes les 24h
-  
-  # Seuils d'apprentissage
-  min_pattern_occurrences: 3  # Min 3 échecs pour détecter un pattern
-  pattern_confidence_threshold: 0.7  # Confiance min pour appliquer un pattern
-  
-  # Types d'échecs à surveiller
-  track_order_rejections: true  # Ordres rejetés
-  track_slippage: true  # Slippage excessif
-  track_spread_issues: true  # Problèmes de spread
-  track_volatility_spikes: true  # Pics de volatilité
-  track_news_impacts: true  # Impacts news non prévus
-  
-  # Actions automatiques
-  auto_adjust_confidence: true  # Ajuster confiance ML automatiquement
-  auto_avoid_problematic_hours: true  # Éviter heures problématiques
-  auto_adjust_spread_limits: true  # Ajuster limites de spread
-  
-# Backtesting (adapté pour GOLD)
+  enabled: true
+  max_failures_stored: 1000
+  analysis_interval_hours: 24
+  min_pattern_occurrences: 3
+  pattern_confidence_threshold: 0.7
+  track_order_rejections: true
+  track_slippage: true
+  track_spread_issues: true
+  track_volatility_spikes: true
+  track_news_impacts: true
+  auto_adjust_confidence: true
+  auto_avoid_problematic_hours: true
+  auto_adjust_spread_limits: true
 backtest:
-  start_date: "2024-01-01"  # Date de début
-  end_date: "2024-12-31"  # Date de fin
-  initial_capital: 10000  # Capital de départ en USD (plus élevé pour GOLD)
-  commission_per_lot: 7.0  # Commission du broker (ex: IC Markets = 7 USD/lot)
-  
-# Horaires de trading (GMT)
+  start_date: '2024-01-01'
+  end_date: '2024-12-31'
+  initial_capital: 10000
+  commission_per_lot: 7.0
 trading_hours:
   enabled: false
-  start_hour: 8  # 08:00 GMT
-  end_hour: 23  # 23:00 GMT
+  start_hour: 8
+  end_hour: 23
   avoid_weekends: true
-  
-# Dashboard Web (NOUVEAU - Suivi visuel en temps réel)
-# Interface web pour surveiller le bot en live
-# Accès: http://127.0.0.1:8050 après démarrage
 dashboard:
-  enabled: true  # true = lance le dashboard automatiquement
-  port: 8050  # Port du serveur web (8050 par défaut)
-  host: "127.0.0.1"  # Accessible uniquement localement (sécurité)
-  auto_open_browser: true  # Ouvrir navigateur automatiquement au démarrage
-  
-# Logging
+  enabled: true
+  port: 8050
+  host: 127.0.0.1
+  auto_open_browser: true
 logging:
-  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  level: INFO
   log_to_file: true
-  log_file: "logs/trading_bot.log"
-  
-# Notifications Telegram (NOUVEAU - Alertes temps réel)
-# Pour activer:
-#   1. Créer un bot Telegram via @BotFather
-#   2. Obtenir votre token (ex: 123456789:ABCdefGHIjklMNOpqrsTUVwxyz)
-#   3. Obtenir votre chat_id (envoyez un message au bot puis https://api.telegram.org/bot<TOKEN>/getUpdates)
-#   4. Remplir les champs ci-dessous et mettre enabled: true
+  log_file: logs/trading_bot.log
 notifications:
-  enabled: false  # Mettre true pour activer
-  telegram_bot_token: ""  # Token de votre bot Telegram
-  telegram_chat_id: ""    # Votre chat ID Telegram
-
-  # Types de notifications à envoyer
-  notify_trades_opened: true     # Notifier à l'ouverture d'un trade
-  notify_trades_closed: true     # Notifier à la fermeture d'un trade
-  notify_daily_summary: true     # Résumé journalier à 23:59
-  notify_bot_start: true         # Notifier au démarrage du bot
-  notify_bot_stop: true          # Notifier à l'arrêt du bot
-  notify_errors: true            # Notifier en cas d'erreur critique
+  enabled: false
+  telegram_bot_token: ''
+  telegram_chat_id: ''
+  notify_trades_opened: true
+  notify_trades_closed: true
+  notify_daily_summary: true
+  notify_bot_start: true
+  notify_bot_stop: true
+  notify_errors: true
