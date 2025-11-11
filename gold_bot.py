@@ -15,46 +15,46 @@ import threading
 import subprocess
 
 # Modules core (toujours présents)
-from mt5_connector import MT5Connector
-from technical_indicators import TechnicalIndicators
-from advanced_ml_model import AdvancedTradingMLModel
-from news_detector import EconomicNewsDetector
-from failure_analyzer import TradingFailureAnalyzer
+from core.mt5_connector import MT5Connector
+from core.technical_indicators import TechnicalIndicators
+from core.advanced_ml_model import AdvancedTradingMLModel
+from core.news_detector import EconomicNewsDetector
+from core.failure_analyzer import TradingFailureAnalyzer
 
 # Modules avancés (optionnels)
 try:
-    from advanced_ai_model import AdvancedAIModel
+    from core.advanced_ai_model import AdvancedAIModel
     ADVANCED_AI_AVAILABLE = True
 except ImportError:
     ADVANCED_AI_AVAILABLE = False
 
 try:
-    from market_intelligence import MarketIntelligence
+    from strategies.market_intelligence import MarketIntelligence
     MARKET_INTEL_AVAILABLE = True
 except ImportError:
     MARKET_INTEL_AVAILABLE = False
 
 try:
-    from advanced_risk_manager import AdvancedRiskManager
+    from strategies.advanced_risk_manager import AdvancedRiskManager
     ADVANCED_RISK_AVAILABLE = True
 except ImportError:
     ADVANCED_RISK_AVAILABLE = False
 
 try:
-    from scalping_strategy import ScalpingStrategy
+    from strategies.scalping_strategy import ScalpingStrategy
     SCALPING_AVAILABLE = True
 except ImportError:
     SCALPING_AVAILABLE = False
 
 # Nouveaux modules (Telegram + Dashboard)
 try:
-    from telegram_notifier import TelegramNotifier
+    from core.telegram_notifier import TelegramNotifier
     TELEGRAM_AVAILABLE = True
 except ImportError:
     TELEGRAM_AVAILABLE = False
 
 try:
-    from web_dashboard import TradingDashboard
+    from core.web_dashboard import TradingDashboard
     DASHBOARD_AVAILABLE = True
 except ImportError:
     DASHBOARD_AVAILABLE = False

@@ -50,7 +50,7 @@ class TradingDashboard:
         self.mt5_connector = None
         if not self.bot and self.enabled and 'mt5' in config:
             try:
-                from mt5_connector import MT5Connector
+                from core.mt5_connector import MT5Connector
                 self.mt5_connector = MT5Connector(config['mt5'])
                 if self.mt5_connector.connect():
                     logger.info("✅ Dashboard connecté directement à MT5")
