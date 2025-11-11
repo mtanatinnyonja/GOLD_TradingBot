@@ -378,11 +378,22 @@ class GoldTradingBot:
             logger.info(f"📊 Données disponibles: {len(df_with_indicators)} lignes pour ML")
 
             # === PRÉDICTION ML (vos modèles) ===
-            should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators)
+            min_confidence = self.config['model'].get('min_confidence', 0.60)
+            should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators, min_confidence)
 
             if not should_trade_ml:
                 # Pas de signal - silence complet en arrière-plan
                 return None
+
+            # Extraire la valeur numérique de confiance si c'est une string
+            if isinstance(confidence_ml, str):
+                import re
+                match = re.search(r'(\d+\.\d+)', confidence_ml)
+                if match:
+                    confidence_ml = float(match.group(1))
+                else:
+                    logger.warning(f"⚠️ Impossible d'extraire confiance de: {confidence_ml}")
+                    return None
 
             # === AMÉLIORATION: IA Avancée ===
             if self.ai_model:

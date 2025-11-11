@@ -131,7 +131,7 @@ logging:
   log_to_file: true
 model:
   lookback_candles: 20
-  min_confidence: 0.5
+  min_confidence: 0.01
   retrain_every_days: 14
   type: random_forest
   use_dxy_correlation: true
@@ -186,11 +186,11 @@ strategy:
   use_fixed_lot: false
 trading:
   adaptive_frequency:
-    enabled: true
+    enabled: false
     increase_after_trades: 20
     increase_step_seconds: 60
     initial_interval_seconds: 60
-    max_interval_seconds: 300
+    max_interval_seconds: 60
   capital_profile: micro
   mode: demo
   platform: mt5
