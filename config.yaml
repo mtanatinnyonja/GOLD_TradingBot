@@ -186,7 +186,7 @@ strategy:
   use_fixed_lot: false
 trading:
   adaptive_frequency:
-    enabled: false
+    enabled: true
     increase_after_trades: 20
     increase_step_seconds: 60
     initial_interval_seconds: 60

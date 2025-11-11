@@ -20,6 +20,7 @@ from core.technical_indicators import TechnicalIndicators
 from core.advanced_ml_model import AdvancedTradingMLModel
 from core.news_detector import EconomicNewsDetector
 from core.failure_analyzer import TradingFailureAnalyzer
+from core.online_learning import OnlineLearningModel, HybridLearningSystem
 
 # Modules avancés (optionnels)
 try:
@@ -88,6 +89,14 @@ class GoldTradingBot:
         # Failure analyzer (apprentissage des échecs)
         self.failure_analyzer = TradingFailureAnalyzer(self.config)
         logger.info("🔍 Analyseur d'échecs activé")
+
+        # Online Learning Model (apprentissage en temps réel)
+        self.online_model = OnlineLearningModel(self.config)
+        logger.info("🧠 Apprentissage online activé")
+
+        # Système hybride (batch + online)
+        self.hybrid_system = HybridLearningSystem(self.config, self.ml_model, self.online_model)
+        logger.info("🔄 Système hybride ML activé")
 
         # Telegram Notifier (NOUVEAU)
         self.telegram = None
@@ -377,12 +386,50 @@ class GoldTradingBot:
 
             logger.info(f"📊 Données disponibles: {len(df_with_indicators)} lignes pour ML")
 
-            # === PRÉDICTION ML (vos modèles) ===
+            # === PRÉDICTION HYBRIDE (Batch + Online) ===
             min_confidence = self.config['model'].get('min_confidence', 0.60)
-            should_trade_ml, direction_ml, confidence_ml = self.ml_model.should_trade(df_with_indicators, min_confidence)
+            should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, min_confidence)
 
-            if not should_trade_ml:
-                # Pas de signal - silence complet en arrière-plan
+            if not should_trade_batch:
+                # Pas de signal batch - silence complet en arrière-plan
+                return None
+
+            # Prédiction online pour complément
+            features_for_online = self._extract_features_from_signal({
+                'confidence': confidence_batch,
+                'atr': atr,
+                'bid': bid,
+                'ask': ask
+            })
+
+            online_signal = None
+            if features_for_online and self.online_model.is_fitted:
+                try:
+                    online_proba = self.online_model.predict_proba(features_for_online)
+                    online_signal = 1 if online_proba[1] > 0.5 else 0  # 1=BUY, 0=SELL
+                    online_confidence = abs(online_proba[1] - 0.5) * 2  # Confiance 0-1
+                except Exception as e:
+                    logger.debug(f"Online prediction failed: {e}")
+                    online_signal = None
+
+            # Décision finale : privilégier le batch mais ajuster avec online
+            final_direction = direction_batch
+            final_confidence = confidence_batch
+
+            if online_signal is not None:
+                online_direction = "CALL" if online_signal == 1 else "SELL"
+
+                # Si les deux modèles sont d'accord, booster la confiance
+                if direction_batch == online_direction:
+                    final_confidence = min(1.0, confidence_batch * 1.2)  # +20% si accord
+                    logger.info(f"   🤝 ML + Online alignés → Confiance: {final_confidence:.2%}")
+                else:
+                    # Désaccord : réduire confiance et garder direction batch (plus stable)
+                    final_confidence = confidence_batch * 0.8  # -20% si désaccord
+                    logger.info(f"   ⚠️ Désaccord ML/Online → Confiance ajustée: {final_confidence:.2%}")
+
+            should_trade = final_confidence >= min_confidence
+            if not should_trade:
                 return None
 
             # Extraire la valeur numérique de confiance si c'est une string
@@ -411,15 +458,15 @@ class GoldTradingBot:
                     should_trade_ai, direction_ai, confidence_ai = self.ai_model.should_trade(data_dict)
 
                     # � COMPROMIS: Accord souhaité mais pas obligatoire
-                    if should_trade_ai and direction_ml == direction_ai:
-                        confidence_ml = min(1.0, (confidence_ml + confidence_ai) / 2 * 1.1)
-                        logger.info(f"   ✅ ML + IA alignés → Confiance: {confidence_ml:.2%}")
-                    elif should_trade_ai and direction_ml != direction_ai:
-                        confidence_ml *= 0.8  # 🔄 PÉNALITÉ moins sévère
-                        logger.info(f"   ⚠️ Désaccord ML/IA → Confiance ajustée: {confidence_ml:.2%}")
+                    if should_trade_ai and final_direction == direction_ai:
+                        final_confidence = min(1.0, (final_confidence + confidence_ai) / 2 * 1.1)
+                        logger.info(f"   ✅ ML + IA alignés → Confiance: {final_confidence:.2%}")
+                    elif should_trade_ai and final_direction != direction_ai:
+                        final_confidence *= 0.8  # 🔄 PÉNALITÉ moins sévère
+                        logger.info(f"   ⚠️ Désaccord ML/IA → Confiance ajustée: {final_confidence:.2%}")
                     else:
-                        confidence_ml *= 0.9  # � PÉNALITÉ légère si IA négative
-                        logger.info(f"   🤔 IA négative → Confiance ajustée: {confidence_ml:.2%}")
+                        final_confidence *= 0.9  # � PÉNALITÉ légère si IA négative
+                        logger.info(f"   🤔 IA négative → Confiance ajustée: {final_confidence:.2%}")
                 except:
                     logger.info("   ⚠️ IA indisponible → Signal rejeté (mode fiable)")
                     return None  # 🔒 Rejet si IA ne fonctionne pas
@@ -429,14 +476,14 @@ class GoldTradingBot:
             if self.market_intel:
                 try:
                     regime = self.market_intel.detect_market_regime(df_with_indicators)
-                    signal_value = 1 if direction_ml == "CALL" else -1
-                    _, confidence_ml = self.market_intel.adjust_signal_with_correlations(signal_value, confidence_ml)
+                    signal_value = 1 if final_direction == "CALL" else -1
+                    _, final_confidence = self.market_intel.adjust_signal_with_correlations(signal_value, final_confidence)
                 except:
                     pass
 
             # Vérifier confiance minimum
             min_confidence = self.config['model'].get('min_confidence', 0.60)
-            if confidence_ml < min_confidence:
+            if final_confidence < min_confidence:
                 return None
 
             # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF)
@@ -451,8 +498,8 @@ class GoldTradingBot:
             bid, ask = self.mt5.get_current_price()
 
             return {
-                'direction': direction_ml,
-                'confidence': confidence_ml,
+                'direction': final_direction,
+                'confidence': final_confidence,
                 'regime': regime,
                 'bid': bid,
                 'ask': ask,
@@ -622,7 +669,7 @@ class GoldTradingBot:
                 self._handle_closed_position(ticket)
 
     def _handle_closed_position(self, ticket):
-        """Gérer position fermée"""
+        """Gérer position fermée avec apprentissage online"""
         if ticket not in self.open_positions:
             return
 
@@ -643,6 +690,23 @@ class GoldTradingBot:
                     profit
                 )
                 self.risk_manager.update_equity(new_balance)
+
+            # === APPRENTISSAGE ONLINE ===
+            # Apprendre du résultat du trade
+            if 'signal' in position and position['signal']:
+                signal = position['signal']
+                # Extraire les features utilisées pour la prédiction
+                features = self._extract_features_from_signal(signal)
+                
+                if features:
+                    # Apprendre du trade (profit positif = bon trade, négatif = mauvais)
+                    success = self.online_model.learn_from_trade(features, profit)
+                    if success:
+                        logger.info(f"🧠 Bot a appris du trade: {'✅' if profit > 0 else '❌'} {profit:+.2f} USD")
+                        
+                        # Afficher métriques d'apprentissage
+                        stats = self.online_model.get_current_stats()
+                        logger.info(f"   📊 Précision online: {stats['accuracy']:.2%} | Trades appris: {stats['total_predictions']}")
 
             if profit > 0:
                 self.winning_trades += 1
@@ -669,6 +733,58 @@ class GoldTradingBot:
                 self.telegram.send_trade_closed(trade_info)
 
         del self.open_positions[ticket]
+
+    def _extract_features_from_signal(self, signal):
+        """Extraire les features du signal pour l'apprentissage online"""
+        try:
+            # Récupérer les données de marché récentes
+            lookback = self.config['model']['lookback_candles']
+            df = self.mt5.get_candles(
+                timeframe=self.config['strategy']['timeframe'],
+                count=lookback + 10
+            )
+
+            if df is None or len(df) < lookback:
+                return None
+
+            # Ajouter les indicateurs
+            df_with_indicators = self.indicators.add_all_indicators(df)
+            if df_with_indicators is None or len(df_with_indicators) < lookback:
+                return None
+
+            # Extraire les features de la dernière ligne (celle utilisée pour la prédiction)
+            latest_data = df_with_indicators.iloc[-1]
+
+            # Features principales pour l'apprentissage
+            features = [
+                latest_data.get('close', 0),
+                latest_data.get('volume', 0),
+                latest_data.get('rsi', 50),
+                latest_data.get('macd', 0),
+                latest_data.get('macd_signal', 0),
+                latest_data.get('macd_hist', 0),
+                latest_data.get('ema_fast', latest_data.get('close', 0)),
+                latest_data.get('ema_medium', latest_data.get('close', 0)),
+                latest_data.get('ema_slow', latest_data.get('close', 0)),
+                latest_data.get('bb_upper', latest_data.get('close', 0)),
+                latest_data.get('bb_middle', latest_data.get('close', 0)),
+                latest_data.get('bb_lower', latest_data.get('close', 0)),
+                latest_data.get('bb_width', 0),
+                latest_data.get('atr', 1),
+                signal.get('confidence', 0.5),
+                signal.get('atr', 1),
+                datetime.now().hour,  # Heure du trade
+                datetime.now().weekday()  # Jour de la semaine
+            ]
+
+            # Remplacer les NaN par 0
+            features = [0 if pd.isna(x) else x for x in features]
+
+            return features
+
+        except Exception as e:
+            logger.error(f"❌ Erreur extraction features: {e}")
+            return None
 
     def should_download_data(self):
         """Vérifier si on doit télécharger de nouvelles données"""
@@ -949,6 +1065,10 @@ class GoldTradingBot:
                                       (self.last_download_time + timedelta(hours=self.download_interval_hours)).strftime('%H:%M')
                         logger.info(f"📊 Prochain téléchargement: {next_download}")
 
+                    # Afficher métriques d'apprentissage online
+                    online_stats = self.online_model.get_current_stats()
+                    logger.info(f"🧠 Apprentissage Online: {online_stats['accuracy']:.1%} précision | {online_stats['total_predictions']} trades appris")
+
                     time.sleep(30)
 
                 # Indicateur de vie toutes les 10 min (plus visible)
@@ -962,7 +1082,11 @@ class GoldTradingBot:
                     frame_index = (now.minute * 6 + now.second // 10) % len(heart_frames)
 
                     logger.info(f"\n{heart_frames[frame_index]} 🤖 BOT ACTIF 🤖 {heart_frames[frame_index]}")
-                    logger.info(f"📊 Positions: {len(self.open_positions)} | 📈 Dernière analyse: {last_analysis_time.strftime('%H:%M') if last_analysis_time else 'Jamais'} | ⏰ Uptime: {(now - datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)).seconds // 60}min\n")
+                    logger.info(f"📊 Positions: {len(self.open_positions)} | 📈 Dernière analyse: {last_analysis_time.strftime('%H:%M') if last_analysis_time else 'Jamais'} | ⏰ Uptime: {(now - datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)).seconds // 60}min")
+                    
+                    # Métriques d'apprentissage rapide
+                    online_stats = self.online_model.get_current_stats()
+                    logger.info(f"🧠 Online Learning: {online_stats['accuracy']:.1%} | Trades: {online_stats['total_predictions']}\n")
 
                 time.sleep(10)
 
