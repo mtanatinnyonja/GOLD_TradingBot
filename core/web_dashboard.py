@@ -1204,7 +1204,7 @@ class TradingDashboard:
                 ], className="mb-2"),
                 dbc.Row([
                     dbc.Col(html.Span("Total:", className="fw-bold"), width=6),
-                    dbcCol(html.Span(f"{total_trainings}", className="text-warning"), width=6)
+                    dbc.Col(html.Span(f"{total_trainings}", className="text-warning"), width=6)
                 ], className="mb-2"),
                 dbc.Row([
                     dbc.Col(html.Span("Préc. Moyenne:", className="fw-bold"), width=6),
