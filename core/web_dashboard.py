@@ -302,10 +302,11 @@ class TradingDashboard:
             ])
         ], style={'fontFamily': 'Arial, sans-serif', 'padding': '20px'})
 
-        # Modal de configuration
+        # Modals
         self.app.layout = html.Div([
             self.app.layout,
-            self._create_config_modal()
+            self._create_config_modal(),
+            self._create_training_report_modal()
         ])
 
     def _setup_callbacks(self):
@@ -760,26 +761,139 @@ class TradingDashboard:
             return "🔄 Lancer Entraînement"
 
         @self.app.callback(
-            Output('view-report-btn', 'children'),
-            [Input('view-report-btn', 'n_clicks')]
+            [Output('view-report-btn', 'children'),
+             Output('training-report-modal', 'is_open')],
+            [Input('view-report-btn', 'n_clicks'),
+             Input('close-report-modal', 'n_clicks')],
+            [State('training-report-modal', 'is_open')]
         )
-        def view_report_callback(n_clicks):
-            if n_clicks and n_clicks > 0:
-                try:
-                    # Ouvrir le rapport des modèles
-                    report_file = 'models/models_report.json'
-                    if os.path.exists(report_file):
-                        if os.name == 'nt':  # Windows
-                            os.startfile(report_file)
-                        else:  # Linux/Mac
-                            subprocess.run(['xdg-open', report_file])
-                        return "📊 Rapport ouvert"
-                    else:
-                        return "📊 Aucun rapport"
-                except Exception as e:
-                    logger.error(f"Erreur ouverture rapport: {e}")
-                    return "❌ Erreur ouverture"
-            return "📊 Voir Rapport Détaillé"
+        def view_report_callback(n_clicks_open, n_clicks_close, is_open):
+            """Afficher le rapport d'entraînement dans un modal"""
+            from dash import callback_context
+
+            if not callback_context.triggered:
+                return "📊 Voir Rapport Détaillé", False
+
+            trigger_id = callback_context.triggered[0]['prop_id'].split('.')[0]
+
+            if trigger_id == 'view-report-btn' and n_clicks_open:
+                # Ouvrir le modal
+                return "📊 Rapport Ouvert", True
+            elif trigger_id == 'close-report-modal' and n_clicks_close:
+                # Fermer le modal
+                return "📊 Voir Rapport Détaillé", False
+
+            return "📊 Voir Rapport Détaillé", is_open
+
+        @self.app.callback(
+            Output('training-report-content', 'children'),
+            [Input('training-report-modal', 'is_open')]
+        )
+        def update_report_content(is_open):
+            """Mettre à jour le contenu du rapport quand le modal s'ouvre"""
+            if not is_open:
+                return html.Div()
+
+            try:
+                report_file = 'models/models_report.json'
+
+                if not os.path.exists(report_file):
+                    return html.Div([
+                        html.H4("⚠️ Aucun rapport disponible", style={'color': '#e67e22'}),
+                        html.P("Entraînez d'abord le modèle avec:"),
+                        html.Pre("python -m tools.train_from_csv data/gold_history_latest.csv"),
+                        html.P("ou"),
+                        html.Pre("TRAIN_MANUAL_FIRST.bat")
+                    ], style={'padding': '20px'})
+
+                # Charger le rapport
+                with open(report_file, 'r') as f:
+                    report = json.load(f)
+
+                # Créer l'affichage du rapport
+                content = []
+
+                # En-tête
+                content.append(html.H4(f"📊 Rapport généré le {report.get('generated_at', 'N/A')}"))
+                content.append(html.Hr())
+
+                # Modèles disponibles
+                models = report.get('models', {})
+
+                if not models:
+                    content.append(html.P("Aucun modèle entraîné"))
+                else:
+                    content.append(html.H5(f"🤖 {len(models)} Modèle(s) Entraîné(s)"))
+                    content.append(html.Br())
+
+                    # Tableau des modèles
+                    for model_name, model_data in models.items():
+                        metrics = model_data.get('metrics', {})
+
+                        model_card = html.Div([
+                            html.H6(f"📦 {model_name}", style={'color': '#3498db', 'fontWeight': 'bold'}),
+                            html.Div([
+                                html.Div([
+                                    html.Span("✅ Précision Test: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{metrics.get('test_accuracy', 0):.2%}", style={'color': '#27ae60', 'fontSize': '16px'})
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("🎯 F1-Score: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{metrics.get('f1', 0):.3f}", style={'color': '#e67e22'})
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("📊 Précision: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{metrics.get('precision', 0):.3f}", style={'color': '#9b59b6'})
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("🔍 Rappel: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{metrics.get('recall', 0):.3f}", style={'color': '#1abc9c'})
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("📈 ROC AUC: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{metrics.get('roc_auc', 0):.3f}", style={'color': '#34495e'})
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("📚 Échantillons Train: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{model_data.get('train_samples', 0):,}")
+                                ], style={'marginBottom': '5px'}),
+                                html.Div([
+                                    html.Span("🧪 Échantillons Test: ", style={'fontWeight': 'bold'}),
+                                    html.Span(f"{model_data.get('test_samples', 0):,}")
+                                ], style={'marginBottom': '5px'}),
+                            ], style={'padding': '15px', 'backgroundColor': '#f8f9fa', 'borderRadius': '5px', 'marginBottom': '10px'})
+                        ], style={'marginBottom': '20px', 'padding': '15px', 'backgroundColor': '#ecf0f1', 'borderRadius': '10px'})
+
+                        content.append(model_card)
+
+                # Résumé global
+                if models:
+                    accuracies = [m.get('metrics', {}).get('test_accuracy', 0) for m in models.values()]
+                    avg_accuracy = sum(accuracies) / len(accuracies)
+                    best_accuracy = max(accuracies)
+
+                    content.append(html.Hr())
+                    content.append(html.H5("📈 Résumé Global"))
+                    content.append(html.Div([
+                        html.Div([
+                            html.Span("🎯 Précision Moyenne: ", style={'fontWeight': 'bold'}),
+                            html.Span(f"{avg_accuracy:.2%}", style={'color': '#3498db', 'fontSize': '18px'})
+                        ], style={'marginBottom': '10px'}),
+                        html.Div([
+                            html.Span("🏆 Meilleure Précision: ", style={'fontWeight': 'bold'}),
+                            html.Span(f"{best_accuracy:.2%}", style={'color': '#27ae60', 'fontSize': '18px'})
+                        ])
+                    ], style={'padding': '15px', 'backgroundColor': '#d5f4e6', 'borderRadius': '5px'}))
+
+                return html.Div(content)
+
+            except Exception as e:
+                logger.error(f"Erreur affichage rapport: {e}")
+                return html.Div([
+                    html.H4("❌ Erreur lors du chargement du rapport", style={'color': '#e74c3c'}),
+                    html.P(f"Erreur: {str(e)}"),
+                    html.P("Vérifiez que le fichier models/models_report.json est valide")
+                ], style={'padding': '20px'})
 
     def _create_performance_graph(self):
         """Créer le graphique de performance"""
@@ -1633,6 +1747,43 @@ class TradingDashboard:
                 logs_content += line + "\n"
 
         return logs_content if logs_content else "Logs vides."
+
+    def _create_training_report_modal(self):
+        """Créer le modal pour afficher le rapport d'entraînement détaillé"""
+        if HAS_DBC:
+            return dbc.Modal([
+                dbc.ModalHeader(dbc.ModalTitle("📊 Rapport d'Entraînement Détaillé")),
+                dbc.ModalBody([
+                    html.Div(id='training-report-content')
+                ], style={'maxHeight': '70vh', 'overflowY': 'auto'}),
+                dbc.ModalFooter([
+                    dbc.Button("Fermer", id="close-report-modal", className="ml-auto")
+                ])
+            ], id="training-report-modal", size="xl", is_open=False)
+        else:
+            # Fallback sans dbc
+            return html.Div([
+                html.Div(id='training-report-modal', style={'display': 'none'}, children=[
+                    html.Div([
+                        html.H3("📊 Rapport d'Entraînement"),
+                        html.Div(id='training-report-content'),
+                        html.Button("Fermer", id="close-report-modal")
+                    ], style={
+                        'position': 'fixed',
+                        'top': '50%',
+                        'left': '50%',
+                        'transform': 'translate(-50%, -50%)',
+                        'backgroundColor': 'white',
+                        'padding': '30px',
+                        'borderRadius': '10px',
+                        'boxShadow': '0 4px 6px rgba(0,0,0,0.3)',
+                        'zIndex': '1000',
+                        'maxWidth': '80%',
+                        'maxHeight': '80vh',
+                        'overflow': 'auto'
+                    })
+                ])
+            ])
 
     def _create_config_modal(self):
         """Créer le modal de configuration"""
