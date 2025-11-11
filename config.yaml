@@ -1,195 +1,195 @@
+advanced_ai:
+  batch_size: 32
+  dropout_rate: 0.3
+  enabled: true
+  ensemble_min_confidence: 0.55
+  epochs: 100
+  learning_rate: 0.001
+  lstm_layers:
+  - 128
+  - 64
+  - 32
+  lstm_sequence_length: 60
+  lstm_weight: 0.3
+  validation_split: 0.2
+auto_retraining:
+  auto_download_data: true
+  download_candles_count: 50000
+  download_interval_hours: 12
+  download_timeframe: H1
+  enabled: true
+  keep_model_backup: true
+  max_retrain_per_day: 2
+  notify_on_failure: true
+  notify_on_retrain: true
+  retrain_interval_hours: 24
+  retrain_min_trades: 10
+  skip_if_trading_active: false
+  use_latest_csv_only: true
+backtest:
+  commission_per_lot: 7.0
+  end_date: '2024-12-31'
+  initial_capital: 10000
+  start_date: '2024-01-01'
+capital_profiles:
+  large:
+    fixed_lot_size: 0.01
+    max_daily_loss_percent: 5.0
+    max_daily_trades: 15
+    max_lots: 1.0
+    min_lots: 0.01
+    risk_per_trade_percent: 1.0
+    stop_loss_pips: 100
+    take_profit_pips: 200
+    trailing_stop: true
+    trailing_stop_pips: 80
+    use_fixed_lot: false
+  medium:
+    fixed_lot_size: 0.01
+    max_daily_loss_percent: 6.0
+    max_daily_trades: 12
+    max_lots: 0.2
+    min_lots: 0.01
+    risk_per_trade_percent: 1.0
+    stop_loss_pips: 75
+    take_profit_pips: 150
+    trailing_stop: true
+    trailing_stop_pips: 60
+    use_fixed_lot: false
+  micro:
+    fixed_lot_size: 0.01
+    max_daily_loss_percent: 8.0
+    max_daily_trades: 15
+    max_lots: 0.01
+    min_lots: 0.01
+    risk_per_trade_percent: 1.0
+    stop_loss_pips: 20
+    take_profit_pips: 30
+    trailing_stop: false
+    trailing_stop_pips: 15
+    use_fixed_lot: true
+  scalping:
+    fixed_lot_size: 0.01
+    max_daily_loss_percent: 8.0
+    max_daily_trades: 50
+    max_lots: 0.1
+    min_lots: 0.01
+    risk_per_trade_percent: 1.5
+    stop_loss_pips: 8
+    take_profit_pips: 15
+    trailing_stop: true
+    trailing_stop_pips: 5
+    use_fixed_lot: false
+  small:
+    fixed_lot_size: 0.01
+    max_daily_loss_percent: 8.0
+    max_daily_trades: 8
+    max_lots: 0.05
+    min_lots: 0.01
+    risk_per_trade_percent: 1.5
+    stop_loss_pips: 50
+    take_profit_pips: 100
+    trailing_stop: true
+    trailing_stop_pips: 40
+    use_fixed_lot: false
+dashboard:
+  auto_open_browser: true
+  enabled: true
+  host: 127.0.0.1
+  port: 8050
+failure_learning:
+  analysis_interval_hours: 24
+  auto_adjust_confidence: true
+  auto_adjust_spread_limits: true
+  auto_avoid_problematic_hours: true
+  enabled: true
+  max_failures_stored: 1000
+  min_pattern_occurrences: 3
+  pattern_confidence_threshold: 0.7
+  track_news_impacts: true
+  track_order_rejections: true
+  track_slippage: true
+  track_spread_issues: true
+  track_volatility_spikes: true
+indicators:
+  atr_multiplier: 2.0
+  atr_period: 14
+  bollinger_period: 20
+  bollinger_std: 2.5
+  ema_fast: 20
+  ema_medium: 50
+  ema_slow: 200
+  macd_fast: 12
+  macd_signal: 9
+  macd_slow: 26
+  rsi_overbought: 70
+  rsi_oversold: 30
+  rsi_period: 14
+logging:
+  level: INFO
+  log_file: logs/trading_bot.log
+  log_to_file: true
+model:
+  lookback_candles: 20
+  min_confidence: 0.5
+  retrain_every_days: 14
+  type: random_forest
+  use_dxy_correlation: true
+  use_oil_correlation: true
+  use_vix_correlation: true
 mt5:
   login: 0
   password: ''
   server: ''
   symbol: XAUUSD
-trading:
-  mode: demo
-  platform: mt5
-  capital_profile: micro
-capital_profiles:
-  micro:
-    risk_per_trade_percent: 1.0
-    max_daily_trades: 15
-    max_daily_loss_percent: 8.0
-    take_profit_pips: 30
-    stop_loss_pips: 20
-    trailing_stop: false
-    trailing_stop_pips: 15
-    min_lots: 0.01
-    max_lots: 0.01
-    use_fixed_lot: true
-    fixed_lot_size: 0.01
-  small:
-    risk_per_trade_percent: 1.5
-    max_daily_trades: 8
-    max_daily_loss_percent: 8.0
-    take_profit_pips: 100
-    stop_loss_pips: 50
-    trailing_stop: true
-    trailing_stop_pips: 40
-    min_lots: 0.01
-    max_lots: 0.05
-    use_fixed_lot: false
-    fixed_lot_size: 0.01
-  medium:
-    risk_per_trade_percent: 1.0
-    max_daily_trades: 12
-    max_daily_loss_percent: 6.0
-    take_profit_pips: 150
-    stop_loss_pips: 75
-    trailing_stop: true
-    trailing_stop_pips: 60
-    min_lots: 0.01
-    max_lots: 0.2
-    use_fixed_lot: false
-    fixed_lot_size: 0.01
-  large:
-    risk_per_trade_percent: 1.0
-    max_daily_trades: 15
-    max_daily_loss_percent: 5.0
-    take_profit_pips: 200
-    stop_loss_pips: 100
-    trailing_stop: true
-    trailing_stop_pips: 80
-    min_lots: 0.01
-    max_lots: 1.0
-    use_fixed_lot: false
-    fixed_lot_size: 0.01
-  scalping:
-    risk_per_trade_percent: 1.5
-    max_daily_trades: 50
-    max_daily_loss_percent: 8.0
-    take_profit_pips: 15
-    stop_loss_pips: 8
-    trailing_stop: true
-    trailing_stop_pips: 5
-    min_lots: 0.01
-    max_lots: 0.1
-    use_fixed_lot: false
-    fixed_lot_size: 0.01
-strategy:
-  timeframe: H1
-  confirmation_timeframe: M30
-  trend_timeframe: H4
-  scalping_timeframe: M5
-  scalping_confirmation: M15
-  risk_per_trade_percent: 1.0
-  max_daily_trades: 15
-  max_daily_loss_percent: 5.0
-  take_profit_pips: 200
-  stop_loss_pips: 100
-  trailing_stop: true
-  trailing_stop_pips: 80
-  min_lots: 0.01
-  max_lots: 1.0
-  use_fixed_lot: false
-  fixed_lot_size: 0.01
 news:
-  enabled: true
-  min_api_interval_sec: 300
-  disable_on_rate_limit: true
-  stop_before_news_min: 15
-  stop_after_news_min: 30
-  enable_news_trading: false
-  news_trade_multiplier: 2.0
-  monitor_high_impact: true
-  monitor_medium_impact: true
   countries:
   - USD
   - US
   - USA
+  disable_on_rate_limit: true
+  enable_news_trading: false
+  enabled: true
+  min_api_interval_sec: 300
+  monitor_high_impact: true
+  monitor_medium_impact: true
+  news_trade_multiplier: 2.0
+  stop_after_news_min: 30
+  stop_before_news_min: 15
   update_interval_hours: 1
-indicators:
-  ema_fast: 20
-  ema_medium: 50
-  ema_slow: 200
-  rsi_period: 14
-  rsi_overbought: 70
-  rsi_oversold: 30
-  bollinger_period: 20
-  bollinger_std: 2.5
-  macd_fast: 12
-  macd_slow: 26
-  macd_signal: 9
-  atr_period: 14
-  atr_multiplier: 2.0
-model:
-  type: random_forest
-  lookback_candles: 20
-  retrain_every_days: 14
-  min_confidence: 0.5
-  use_dxy_correlation: true
-  use_oil_correlation: true
-  use_vix_correlation: true
-advanced_ai:
-  enabled: true
-  lstm_sequence_length: 60
-  lstm_layers:
-  - 128
-  - 64
-  - 32
-  dropout_rate: 0.3
-  learning_rate: 0.001
-  epochs: 100
-  batch_size: 32
-  validation_split: 0.2
-  lstm_weight: 0.3
-  ensemble_min_confidence: 0.55
-auto_retraining:
-  enabled: true
-  retrain_interval_hours: 24
-  retrain_min_trades: 10
-  max_retrain_per_day: 2
-  skip_if_trading_active: false
-  use_latest_csv_only: true
-  keep_model_backup: true
-  auto_download_data: true
-  download_interval_hours: 12
-  download_candles_count: 50000
-  download_timeframe: H1
-  notify_on_retrain: true
-  notify_on_failure: true
-failure_learning:
-  enabled: true
-  max_failures_stored: 1000
-  analysis_interval_hours: 24
-  min_pattern_occurrences: 3
-  pattern_confidence_threshold: 0.7
-  track_order_rejections: true
-  track_slippage: true
-  track_spread_issues: true
-  track_volatility_spikes: true
-  track_news_impacts: true
-  auto_adjust_confidence: true
-  auto_avoid_problematic_hours: true
-  auto_adjust_spread_limits: true
-backtest:
-  start_date: '2024-01-01'
-  end_date: '2024-12-31'
-  initial_capital: 10000
-  commission_per_lot: 7.0
-trading_hours:
-  enabled: false
-  start_hour: 8
-  end_hour: 23
-  avoid_weekends: true
-dashboard:
-  enabled: true
-  port: 8050
-  host: 127.0.0.1
-  auto_open_browser: true
-logging:
-  level: INFO
-  log_to_file: true
-  log_file: logs/trading_bot.log
 notifications:
-  enabled: false
-  telegram_bot_token: ''
-  telegram_chat_id: ''
-  notify_trades_opened: true
-  notify_trades_closed: true
-  notify_daily_summary: true
+  enabled: true
   notify_bot_start: true
   notify_bot_stop: true
+  notify_daily_summary: true
   notify_errors: true
+  notify_trades_closed: true
+  notify_trades_opened: true
+  telegram_bot_token: 8506299028:AAFo82cKCgUogC-KokP7IEbekeLYmX1tN2w
+  telegram_chat_id: '6013601728'
+strategy:
+  confirmation_timeframe: M30
+  fixed_lot_size: 0.01
+  max_daily_loss_percent: 5.0
+  max_daily_trades: 15
+  max_lots: 1.0
+  min_lots: 0.01
+  risk_per_trade_percent: 1.0
+  scalping_confirmation: M15
+  scalping_timeframe: M5
+  stop_loss_pips: 100
+  take_profit_pips: 200
+  timeframe: H1
+  trailing_stop: true
+  trailing_stop_pips: 80
+  trend_timeframe: H4
+  use_fixed_lot: false
+trading:
+  capital_profile: micro
+  mode: demo
+  platform: mt5
+trading_hours:
+  avoid_weekends: true
+  enabled: false
+  end_hour: 23
+  start_hour: 8
