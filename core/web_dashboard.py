@@ -726,37 +726,124 @@ class TradingDashboard:
         def start_training_callback(n_clicks):
             if n_clicks and n_clicks > 0:
                 try:
+                    logger.info("=" * 60)
+                    logger.info("🎓 BOUTON ENTRAÎNEMENT CLIQUÉ")
+                    logger.info("=" * 60)
+
                     # Vérifier si un entraînement n'est pas déjà en cours
                     training_lock = 'models/training.lock'
                     if os.path.exists(training_lock):
+                        logger.warning("⚠️ Un entraînement est déjà en cours (lock existe)")
                         return "🔄 Entraînement en cours..."
 
                     # Trouver le fichier CSV le plus récent dans data/
                     import glob
                     csv_files = glob.glob('data/gold_history_*.csv')
+
                     if csv_files:
                         # Prendre le fichier le plus récent
                         latest_csv = max(csv_files, key=os.path.getctime)
                         csv_path = latest_csv
-                        logger.info(f"Utilisation du fichier CSV: {csv_path}")
-                    else:
-                        # Si aucun fichier CSV, utiliser --create-sample
-                        csv_path = '--create-sample'
-                        logger.info("Aucun fichier CSV trouvé, création d'un échantillon")
+                        file_size = os.path.getsize(csv_path) / (1024 * 1024)  # MB
+                        logger.info(f"📁 Fichier CSV trouvé: {csv_path}")
+                        logger.info(f"📊 Taille: {file_size:.2f} MB")
 
-                    # Lancer l'entraînement en arrière-plan
+                        # Compter les lignes
+                        with open(csv_path, 'r') as f:
+                            line_count = sum(1 for _ in f) - 1  # -1 pour header
+                        logger.info(f"📈 Données disponibles: {line_count:,} lignes")
+                    else:
+                        logger.warning("⚠️ Aucun fichier CSV trouvé dans data/")
+                        logger.info("💡 Téléchargez les données avec: python -m tools.download_mt5_data")
+                        return "❌ Pas de données CSV"
+
+                    # Créer un fichier de log spécifique pour cet entraînement
+                    log_file = f"logs/training_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+                    os.makedirs('logs', exist_ok=True)
+
+                    logger.info(f"📝 Logs détaillés dans: {log_file}")
+                    logger.info("🚀 Lancement de l'entraînement en arrière-plan...")
+
+                    # Lancer l'entraînement en arrière-plan avec logs complets
                     def run_training():
                         try:
-                            subprocess.run(['python', 'train_from_csv.py', csv_path],
-                                         cwd=os.getcwd(),
-                                         capture_output=True)
+                            logger.info("=" * 60)
+                            logger.info("DÉBUT ENTRAÎNEMENT")
+                            logger.info("=" * 60)
+
+                            # Créer le lock
+                            with open(training_lock, 'w') as f:
+                                f.write(datetime.now().isoformat())
+
+                            logger.info(f"🔒 Lock créé: {training_lock}")
+
+                            # Lancer l'entraînement
+                            logger.info(f"📦 Module: tools.train_from_csv")
+                            logger.info(f"📄 Fichier: {csv_path}")
+
+                            # Utiliser le bon chemin
+                            result = subprocess.run(
+                                ['python', '-m', 'tools.train_from_csv', csv_path],
+                                cwd=os.getcwd(),
+                                capture_output=True,
+                                text=True
+                            )
+
+                            # Logger stdout et stderr
+                            if result.stdout:
+                                logger.info("📤 STDOUT:")
+                                for line in result.stdout.split('\n'):
+                                    if line.strip():
+                                        logger.info(f"   {line}")
+
+                            if result.stderr:
+                                logger.warning("📤 STDERR:")
+                                for line in result.stderr.split('\n'):
+                                    if line.strip():
+                                        logger.warning(f"   {line}")
+
+                            if result.returncode == 0:
+                                logger.info("=" * 60)
+                                logger.info("✅ ENTRAÎNEMENT TERMINÉ AVEC SUCCÈS")
+                                logger.info("=" * 60)
+
+                                # Vérifier les fichiers créés
+                                if os.path.exists('models/models_report.json'):
+                                    logger.info("✅ Rapport généré: models/models_report.json")
+
+                                pkl_files = [f for f in os.listdir('models') if f.endswith('.pkl')]
+                                logger.info(f"✅ Modèles créés: {len(pkl_files)}")
+                                for pkl in pkl_files:
+                                    size = os.path.getsize(os.path.join('models', pkl)) / 1024
+                                    logger.info(f"   • {pkl} ({size:.1f} KB)")
+                            else:
+                                logger.error("=" * 60)
+                                logger.error(f"❌ ENTRAÎNEMENT ÉCHOUÉ (code: {result.returncode})")
+                                logger.error("=" * 60)
+
                         except Exception as e:
-                            logger.error(f"Erreur entraînement: {e}")
+                            logger.error("=" * 60)
+                            logger.error(f"❌ ERREUR CRITIQUE: {e}")
+                            logger.error("=" * 60)
+                            import traceback
+                            logger.error(traceback.format_exc())
+                        finally:
+                            # Supprimer le lock
+                            if os.path.exists(training_lock):
+                                os.remove(training_lock)
+                                logger.info(f"🔓 Lock supprimé: {training_lock}")
 
                     threading.Thread(target=run_training, daemon=True).start()
+                    logger.info("✅ Thread d'entraînement démarré")
+                    logger.info("💡 Consultez les logs pour suivre la progression")
                     return "🔄 Entraînement lancé..."
+
                 except Exception as e:
-                    logger.error(f"Erreur lancement entraînement: {e}")
+                    logger.error("=" * 60)
+                    logger.error(f"❌ ERREUR LANCEMENT: {e}")
+                    logger.error("=" * 60)
+                    import traceback
+                    logger.error(traceback.format_exc())
                     return "❌ Erreur entraînement"
             return "🔄 Lancer Entraînement"
 
