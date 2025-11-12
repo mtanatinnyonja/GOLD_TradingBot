@@ -6,7 +6,7 @@ Stratégie de trading haute fréquence sur timeframes courts
 import logging
 import pandas as pd
 from datetime import datetime, timedelta
-from technical_indicators import TechnicalIndicators
+from core.technical_indicators import TechnicalIndicators
 
 logger = logging.getLogger(__name__)
 
