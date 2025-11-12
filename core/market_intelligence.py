@@ -1,6 +1,7 @@
 """
 Module d'intelligence web et données macro-économiques
 Recherche d'informations pertinentes pour améliorer les prédictions de trading
+Support pour APIs de production (Google News, FRED) et mode simulation
 """
 
 import requests
@@ -307,19 +308,96 @@ class MacroDataIntegrator:
 
 
 class MarketIntelligence:
-    """Intelligence de marché complète combinant web et macro data"""
+    """Intelligence de marché utilisant APIs de production ou simulation"""
+
+    def __init__(self, config: Dict):
+        self.config = config
+
+        # Déterminer si utiliser les APIs de production
+        use_production = config.get('market_intelligence', {}).get('use_production_apis', False)
+        fallback_to_simulation = config.get('market_intelligence', {}).get('fallback_to_simulation', True)
+
+        if use_production:
+            try:
+                self.production_api = ProductionMarketIntelligence(config)
+                self.use_production = True
+                logger.info("🎯 Mode production activé pour l'intelligence de marché")
+            except Exception as e:
+                if fallback_to_simulation:
+                    logger.warning(f"⚠️ Erreur APIs production, fallback vers simulation: {e}")
+                    self.use_production = False
+                else:
+                    raise e
+        else:
+            self.use_production = False
+            logger.info("🎭 Mode simulation activé pour l'intelligence de marché")
+
+    def get_market_analysis(self, symbol: str = 'GOLD') -> Dict:
+        """Obtenir l'analyse de marché"""
+        if self.use_production:
+            return self.production_api.get_comprehensive_analysis(symbol)
+        else:
+            # Garder l'ancienne logique de simulation
+            return self._get_simulated_analysis(symbol)
+
+    def _get_simulated_analysis(self, symbol: str) -> Dict:
+        """Analyse simulée (logique existante)"""
+        # Ici vous pouvez garder votre logique de simulation existante
+        # ou appeler les méthodes de simulation que vous aviez
+        return {
+            'final_recommendation': 'HOLD',
+            'confidence_score': 0.5,
+            'components': {
+                'sentiment_analysis': {'sentiment': 'neutral', 'confidence': 0.0},
+                'macro_analysis': {'composite_score': 0, 'recommendation': 'HOLD'}
+            },
+            'mode': 'simulation'
+        }
+    """Intelligence de marché utilisant APIs de production ou simulation"""
 
     def __init__(self, config):
         self.config = config
-        self.web_intel = WebIntelligence(config)
-        self.macro_intel = MacroDataIntegrator(config)
+
+        # Déterminer si utiliser les APIs de production
+        use_production = config.get('market_intelligence', {}).get('use_production_apis', False)
+        fallback_to_simulation = config.get('market_intelligence', {}).get('fallback_to_simulation', True)
+
+        if use_production:
+            try:
+                from core.production_apis import ProductionMarketIntelligence
+                self.production_api = ProductionMarketIntelligence(config)
+                self.use_production = True
+                logger.info("🎯 Mode production activé pour l'intelligence de marché")
+            except Exception as e:
+                if fallback_to_simulation:
+                    logger.warning(f"⚠️ Erreur APIs production, fallback vers simulation: {e}")
+                    self.use_production = False
+                    self._init_simulation_mode()
+                else:
+                    raise e
+        else:
+            self.use_production = False
+            self._init_simulation_mode()
+            logger.info("🎭 Mode simulation activé pour l'intelligence de marché")
+
+    def _init_simulation_mode(self):
+        """Initialiser le mode simulation"""
+        self.web_intel = WebIntelligence(self.config)
+        self.macro_intel = MacroDataIntegrator(self.config)
 
         # Cache des analyses
         self.analysis_cache = {}
         self.cache_duration = timedelta(minutes=30)
 
     def get_comprehensive_market_analysis(self, symbol: str = 'GOLD') -> Dict:
-        """Analyse complète du marché combinant toutes les sources"""
+        """Analyse complète du marché"""
+        if self.use_production:
+            return self.production_api.get_comprehensive_analysis(symbol)
+        else:
+            return self._get_simulated_analysis(symbol)
+
+    def _get_simulated_analysis(self, symbol: str) -> Dict:
+        """Analyse simulée utilisant les classes existantes"""
         try:
             # Vérifier le cache
             cache_key = f"analysis_{symbol}"
@@ -333,7 +411,7 @@ class MarketIntelligence:
             macro_data = self.macro_intel.get_gold_market_context()
 
             # Combiner les analyses
-            combined_analysis = self._combine_analyses(web_data, macro_data)
+            combined_analysis = self._combine_simulated_analyses(web_data, macro_data)
 
             # Mettre en cache
             combined_analysis['timestamp'] = datetime.now().isoformat()
@@ -342,11 +420,16 @@ class MarketIntelligence:
             return combined_analysis
 
         except Exception as e:
-            logger.error(f"❌ Erreur analyse marché complète: {e}")
-            return {}
+            logger.error(f"❌ Erreur analyse simulée: {e}")
+            return {
+                'final_recommendation': 'HOLD',
+                'confidence_score': 0.0,
+                'error': str(e),
+                'mode': 'simulation'
+            }
 
-    def _combine_analyses(self, web_data: Dict, macro_data: Dict) -> Dict:
-        """Combiner les analyses web et macro"""
+    def _combine_simulated_analyses(self, web_data: Dict, macro_data: Dict) -> Dict:
+        """Combiner les analyses web et macro en mode simulation"""
         try:
             # Scores de confiance
             web_confidence = web_data.get('sentiment', {}).get('confidence', 0)
@@ -387,35 +470,50 @@ class MarketIntelligence:
                     'web_analysis': web_data,
                     'macro_analysis': macro_data
                 },
-                'key_insights': macro_data.get('key_drivers', []) + [f"Web sentiment: {web_data.get('sentiment', {}).get('sentiment', 'neutral')}"]
+                'key_insights': macro_data.get('key_drivers', []) + [f"Web sentiment: {web_data.get('sentiment', {}).get('sentiment', 'neutral')}"],
+                'mode': 'simulation'
             }
 
         except Exception as e:
-            logger.error(f"❌ Erreur combinaison analyses: {e}")
-            return {}
+            logger.error(f"❌ Erreur combinaison analyses simulées: {e}")
+            return {
+                'final_recommendation': 'HOLD',
+                'confidence_score': 0.0,
+                'error': str(e),
+                'mode': 'simulation'
+            }
 
 
 # Test du module
 if __name__ == "__main__":
+    # Configuration de test
     config = {
         'web_search': {'enabled': True, 'max_results': 5},
-        'macro_data': {'enabled': True}
+        'macro_data': {'enabled': True},
+        'market_intelligence': {
+            'use_production_apis': False,  # Changer à True pour tester les vraies APIs
+            'fallback_to_simulation': True
+        },
+        'apis': {
+            'google_news_api_key': os.getenv('GOOGLE_NEWS_API_KEY'),
+            'fred_api_key': os.getenv('FRED_API_KEY')
+        }
     }
 
-    # Test intelligence web
-    web_intel = WebIntelligence(config)
-    sentiment = web_intel.search_market_sentiment("gold price forecast")
-    print(f"Sentiment: {sentiment}")
-
-    # Test données macro
-    macro_intel = MacroDataIntegrator(config)
-    macro_data = macro_intel.get_macro_data()
-    print(f"Macro data: {len(macro_data)} indicators")
-
-    context = macro_intel.get_gold_market_context()
-    print(f"Gold context: {context}")
+    print("🧪 Test du module MarketIntelligence...")
 
     # Test intelligence complète
     market_intel = MarketIntelligence(config)
+
+    if market_intel.use_production:
+        print("🎯 Mode production activé")
+    else:
+        print("🎭 Mode simulation activé")
+
     analysis = market_intel.get_comprehensive_market_analysis()
-    print(f"Complete analysis: {analysis.get('final_recommendation', 'N/A')}")
+    print(f"✅ Analyse complète: {analysis.get('final_recommendation', 'N/A')}")
+    print(f"   Confiance: {analysis.get('confidence_score', 0):.1%}")
+    print(f"   Mode: {analysis.get('mode', 'unknown')}")
+
+    if 'error' in analysis:
+        print(f"   ⚠️ Erreur: {analysis['error']}")

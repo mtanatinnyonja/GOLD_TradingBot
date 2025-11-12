@@ -3,20 +3,27 @@
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
 [![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
-[![Version](https://img.shields.io/badge/Version-2.1%20Pro-brightgreen.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.2.1%20Pro-brightgreen.svg)](#)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > Bot de trading automatisé pour XAU (Gold) utilisant de l'IA avancée et un pipeline d'entraînement résilient.
 
 ---
 
-## ✨ Nouveautés v2.1
+## ✨ Nouveautés v2.2
 
-- **🧹 Scripts de nettoyage automatique** : `CLEANUP.bat` et `CLEANUP.ps1` pour maintenance hebdomadaire
-- **📊 Téléchargement optimisé** : Sauvegarde directe vers `gold_history_latest.csv` (plus d'archives)
-- **🔧 Support multi-brokers** : XAUUSDM pour XM, auto-détection des symboles
-- **📈 Entraînement propre** : Nettoyage automatique des anciens modèles et caches
-- **⚡ Performance améliorée** : Moins de fichiers temporaires, démarrage plus rapide
+- **📰 APIs de Production** : Intégration Google News et FRED pour données macro-économiques
+- **🚨 Alertes Avancées** : Système multi-canaux (Telegram/Email) pour sentiment et indicateurs
+- **🎯 Optimisation ML** : Ajustement automatique des seuils de confiance basé sur performance
+- **📝 Gestion des Logs** : Réduction verbosité apprentissage continu, modes debug/quiet
+- **🔧 Maintenance Améliorée** : Scripts de nettoyage optimisés et rapports détaillés
+
+---
+
+## 🐛 Corrections v2.2.1
+
+- **💰 Corrections Profils Capital** : Fix des méthodes de calcul et validation des profils de capital
+- **🧠 Corrections Entraînement LSTM** : Amélioration de la stabilité et correction des scripts d'entraînement IA avancée
 
 ---
 
@@ -56,7 +63,137 @@ TRAIN_ML.bat
 
 ---
 
-## 📦 Entraînement ML
+## � APIs de Production (Nouveau v2.2)
+
+Le bot peut maintenant utiliser des APIs réelles pour l'intelligence de marché :
+
+### Configuration des APIs
+```bash
+# 1. Obtenir les clés API
+# Google News: https://newsapi.org/
+# FRED Economic Data: https://fred.stlouisfed.org/docs/api/api_key.html
+
+# 2. Configurer les variables d'environnement
+$env:GOOGLE_NEWS_API_KEY = "votre_clé_google_news"
+$env:FRED_API_KEY = "votre_clé_fred"
+
+# 3. Mettre à jour config.yaml
+market_intelligence:
+  use_production_apis: true
+  cache_duration_minutes: 30
+  fallback_to_simulation: true
+
+apis:
+  google_news_api_key: "votre_clé"
+  fred_api_key: "votre_clé"
+```
+
+### Fonctionnalités APIs
+- **Analyse de Sentiment** : Recherche d'actualités sur l'or avec scoring positif/négatif
+- **Données Macro** : Indicateurs US (inflation, chômage, taux Fed, etc.)
+- **Score Composite** : Combinaison sentiment + macro pour recommandations
+- **Cache Intelligent** : Réduction des appels API, fallback simulation
+
+### Test des APIs
+```powershell
+python tools\setup_production_apis.py --test
+```
+
+---
+
+## 🚨 Alertes Avancées (Nouveau v2.2)
+
+Système d'alertes multi-canaux pour surveillance intelligente :
+
+### Configuration des Alertes
+```yaml
+alerts:
+  thresholds:
+    sentiment_change_threshold: 0.3    # Changement sentiment >30%
+    macro_change_threshold: 0.5        # Changement macro >0.5%
+    max_daily_alerts: 10               # Limite journalière
+    cooldown_minutes: 30               # Pause entre alertes
+
+  channels:
+    telegram:
+      enabled: true
+      bot_token: "votre_bot_token"
+      chat_id: "votre_chat_id"
+
+    email:
+      enabled: false
+      smtp_server: "smtp.gmail.com"
+      smtp_port: 587
+      username: "votre@email.com"
+      password: "votre_mot_de_passe"
+      recipients: ["alerts@domain.com"]
+```
+
+### Types d'Alertes
+- **🔹 Changement Sentiment** : Variation importante du sentiment marché
+- **🔹 Indicateurs Macro** : Changements significatifs (inflation, taux Fed, etc.)
+- **🔹 Signaux Trading** : Recommandations fortes avec haute confiance
+- **🔹 Erreurs Système** : Problèmes techniques nécessitant attention
+
+### Gestion des Alertes
+```python
+from core.advanced_alerts import AdvancedAlertSystem
+
+# Acquitter une alerte
+alert_system.acknowledge_alert(alert_id)
+
+# Voir les alertes actives
+active_alerts = alert_system.get_active_alerts()
+
+# Statistiques des alertes
+stats = alert_system.get_alert_stats()
+```
+
+---
+
+## 📝 Gestion des Logs (Nouveau v2.2)
+
+### Réduction de la Verboseité
+
+Le système d'apprentissage continu peut générer beaucoup de logs. Pour les réduire :
+
+```yaml
+# config.yaml - Mode silencieux
+logging:
+  level: WARNING  # ERROR, WARNING, INFO, DEBUG
+  online_learning_quiet: true  # Réduit les logs d'apprentissage
+
+# OU variables d'environnement
+$env:LOG_LEVEL = "WARNING"
+$env:ONLINE_LEARNING_QUIET = "true"
+```
+
+### Niveaux de Log Recommandés
+
+| Mode | Usage | Verboseité |
+|------|-------|------------|
+| `DEBUG` | Développement | Très détaillé |
+| `INFO` | Production normale | Détails apprentissage |
+| `WARNING` | Production silencieuse | ⚠️ Seulement avertissements |
+| `ERROR` | Monitoring critique | 🔴 Seulement erreurs |
+
+### Nettoyage des Logs
+```powershell
+# Script de nettoyage (inclus les logs)
+CLEANUP.bat
+
+# Nettoyage manuel des logs anciens
+Get-ChildItem logs\*.log | Where-Object LastWriteTime -lt (Get-Date).AddDays(-7) | Remove-Item
+```
+
+---
+
+## �📦 Entraînement ML
+
+### Entraînement simple
+```powershell
+python -m tools.train_from_csv data\gold_history_latest.csv
+```
 
 ### Entraînement simple
 ```powershell
@@ -68,6 +205,42 @@ python -m tools.train_from_csv data\gold_history_latest.csv
 python -m tools.train_from_csv data\gold_history_latest.csv --chunks 5
 ```
 > `TRAIN_ML.bat` exécute le mode chunked par défaut avec rapport `models/chunk_train_report_*.json`.
+
+---
+
+## 🎯 Optimisation ML (Nouveau v2.2)
+
+Outil d'optimisation automatique des seuils de confiance basé sur performance historique :
+
+### Optimisation des Seuils
+```powershell
+python tools\optimize_confidence_thresholds.py
+```
+
+### Ce que fait l'optimisation
+- **Analyse Historique** : Évalue performance à différents seuils (0.1 à 0.9)
+- **Métriques Clés** : Win rate, profit factor, Sharpe ratio, drawdown max
+- **Score Composite** : Pondération intelligente des métriques
+- **Application Auto** : Met à jour `config.yaml` avec seuils optimaux
+
+### Métriques d'Optimisation
+```python
+# Score final = moyenne pondérée :
+# - Win Rate: 30%
+# - Profit Factor: 25%
+# - Sharpe Ratio: 20%
+# - Max Drawdown: 15%
+# - Total Trades: 10%
+```
+
+### Résultats Typiques
+```
+Seuil optimal trouvé: 0.75
+Win Rate: 68.5%
+Profit Factor: 1.45
+Sharpe Ratio: 1.23
+Application automatique dans config.yaml ✅
+```
 
 ---
 
@@ -132,6 +305,7 @@ Consultez `docs/` pour les guides détaillés :
 | Guide | Description |
 |-------|-------------|
 | **[Home.md](docs/Home.md)** | Index complet de la documentation |
+| **[PRODUCTION_APIS_README.md](docs/PRODUCTION_APIS_README.md)** | 🆕 Guide APIs Google News + FRED |
 | **[MAINTENANCE.md](docs/MAINTENANCE.md)** | 🆕 Nettoyage et maintenance automatique |
 | **[Quick-Start-Guide.md](docs/Quick-Start-Guide.md)** | Démarrage en 10 minutes |
 | **[Installation-Guide.md](docs/Installation-Guide.md)** | Installation complète |
@@ -187,6 +361,9 @@ model:
 | **Synchronisation MT5** | `tools/sync_mt5_history.py` | Historique trades (auto au démarrage) |
 | **Téléchargement données** | `tools/download_mt5_data.py` | Données MT5 avec auto-détection symbole |
 | **Entraînement** | `tools/train_from_csv.py` | Pipeline ML avec chunking |
+| **Optimisation ML** | `tools/optimize_confidence_thresholds.py` | 🆕 Ajustement automatique seuils confiance |
+| **Setup APIs Production** | `tools/setup_production_apis.py` | 🆕 Configuration Google News + FRED |
+| **Configuration Logs** | `tools/configure_logging.py` | 🆕 Gestion verbosité des logs |
 | **Vérification TF** | `tools/check_tensorflow.py` | Test TensorFlow non invasif |
 | **Nettoyage** | `CLEANUP.bat` | 🆕 Maintenance automatique |
 | **Nettoyage historique** | `tools/clean_trades_history.py` | Purge entrées suspectes |
@@ -200,12 +377,27 @@ model:
 - **IA LSTM** : Réseaux de neurones pour analyse temporelle
 - **780+ Variables** : Features techniques et patterns
 - **Apprentissage des Échecs** : Amélioration automatique continue
+- **Optimisation Auto** : Ajustement seuils de confiance par performance
 
 ### 💰 Gestion du Risque
 - **Critère de Kelly** : Dimensionnement optimal des positions
 - **Stop Loss Dynamique** : Basé sur ATR (volatilité)
 - **Limites Multi-Niveau** : Protection compte et trade
 - **Profils de Capital** : Micro, Small, Medium, Large, Scalping
+
+### 📰 Intelligence de Marché (Nouveau v2.2)
+- **APIs de Production** : Google News + FRED Economic Data
+- **Analyse de Sentiment** : Scoring temps réel des actualités
+- **Données Macro** : 13+ indicateurs économiques US
+- **Score Composite** : Combinaison sentiment + macro-économique
+- **Cache Intelligent** : Performance optimisée avec fallback
+
+### 🚨 Alertes Avancées (Nouveau v2.2)
+- **Multi-Canaux** : Telegram + Email simultané
+- **Surveillance Continue** : Sentiment, macro, signaux trading
+- **Seuils Configurables** : Sensibilité personnalisable
+- **Historique Complet** : Tracking et acquittement des alertes
+- **Filtrage Intelligent** : Évite les alertes redondantes
 
 ### 📈 Trading Adaptatif
 - **Multi-Timeframe** : H1/H4 + M5/M15 pour scalping

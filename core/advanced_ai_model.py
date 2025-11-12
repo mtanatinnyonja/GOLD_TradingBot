@@ -112,6 +112,11 @@ class AdvancedAIModel:
         try:
             data = df.copy()
 
+            # Vérifier que nous avons assez de données
+            if len(data) < lookback + 10:
+                logger.warning(f"⚠️ Pas assez de données pour {timeframe_name}: {len(data)} < {lookback + 10}")
+                return None, None
+
             # Target : mouvement futur (seulement pour H1)
             if timeframe_name == 'H1':
                 future_periods = 3
@@ -122,18 +127,30 @@ class AdvancedAIModel:
             feature_cols = self._get_enhanced_features(data)
 
             if len(feature_cols) < 5:
+                logger.warning(f"⚠️ Pas assez de features pour {timeframe_name}: {len(feature_cols)}")
                 return None, None
 
-            # Créer les lag features
-            X_list = []
-            for i in range(lookback, len(data)):
-                row_features = []
-                for lag in range(lookback, 0, -1):
-                    row_data = data.iloc[i - lag]
-                    row_features.extend([row_data[col] for col in feature_cols])
-                X_list.append(row_features)
+            logger.info(f"📊 {timeframe_name}: {len(data)} lignes, {len(feature_cols)} features")
 
-            X = np.array(X_list)
+            # Créer les lag features de manière optimisée
+            # Utiliser pd.concat pour éviter la fragmentation
+            lag_dfs = []
+            for lag in range(1, lookback + 1):
+                lag_df = data[feature_cols].shift(lag)
+                lag_df.columns = [f"{col}_lag_{lag}" for col in feature_cols]
+                lag_dfs.append(lag_df)
+
+            # Concaténer toutes les lags d'un coup
+            if lag_dfs:
+                lag_data = pd.concat(lag_dfs, axis=1)
+                data = pd.concat([data, lag_data], axis=1)
+
+            # Sélectionner seulement les colonnes lag
+            lag_cols = [f"{col}_lag_{lag}" for lag in range(1, lookback + 1) for col in feature_cols]
+
+            # Créer X en une fois (plus efficace)
+            X_df = data[lag_cols].iloc[lookback:]  # Commencer après lookback
+            X = X_df.values
 
             # Target
             if timeframe_name == 'H1':
@@ -147,6 +164,8 @@ class AdvancedAIModel:
             if y is not None:
                 y = y[mask]
 
+            logger.info(f"✅ {timeframe_name}: {len(X)} échantillons préparés")
+
             # Mémoriser les features
             if len(self.feature_columns) == 0:
                 self.feature_columns = feature_cols
@@ -155,6 +174,8 @@ class AdvancedAIModel:
 
         except Exception as e:
             logger.error(f"❌ Erreur {timeframe_name} : {e}")
+            import traceback
+            logger.error(traceback.format_exc())
             return None, None
 
     def _get_enhanced_features(self, df):

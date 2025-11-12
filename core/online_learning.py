@@ -82,6 +82,16 @@ class OnlineLearningModel:
         # Charger si existe
         self.load_model()
 
+    def _is_quiet_mode(self):
+        """Vérifier si le mode quiet est activé (config YAML ou env var)"""
+        # Vérifier d'abord la config YAML
+        if self.config and 'logging' in self.config:
+            if self.config['logging'].get('online_learning_quiet', False):
+                return True
+
+        # Fallback vers variable d'environnement
+        return os.getenv('ONLINE_LEARNING_QUIET', 'false').lower() == 'true'
+
     def partial_fit(self, X, y):
         """
         Apprentissage incrémental - apprend d'un seul exemple ou d'un batch
@@ -110,7 +120,14 @@ class OnlineLearningModel:
                 # Sauvegarder historique
                 self._save_history_point()
 
-                logger.info(f"✅ Apprentissage incrémental réussi : Précision = {self.current_accuracy:.2%} | Total prédictions: {self.total_predictions}")
+                # Log selon le mode configuré
+                quiet_mode = self._is_quiet_mode()
+                if not quiet_mode:
+                    logger.info(f"✅ Apprentissage incrémental réussi : Précision = {self.current_accuracy:.2%} | Total prédictions: {self.total_predictions}")
+                else:
+                    # Log seulement tous les 50 apprentissages en mode quiet
+                    if self.total_predictions % 50 == 0:
+                        logger.info(f"✅ Apprentissage incrémental : {self.total_predictions} prédictions, Précision = {self.current_accuracy:.2%}")
 
                 return True
 
@@ -187,7 +204,11 @@ class OnlineLearningModel:
         success = self.partial_fit(features, [label])
 
         if success and len(self.recent_trades) % 10 == 0:  # Log tous les 10 apprentissages
-            logger.info(f"🧠 Apprentissage prix: {price_change:+.4f} ({'↗️ HAUSSE' if label else '↘️ BAISSE'}) | Précision: {self.current_accuracy:.2%}")
+            quiet_mode = self._is_quiet_mode()
+            if not quiet_mode:
+                logger.info(f"🧠 Apprentissage prix: {price_change:+.4f} ({'↗️ HAUSSE' if label else '↘️ BAISSE'}) | Précision: {self.current_accuracy:.2%}")
+            elif len(self.recent_trades) % 50 == 0:  # En mode quiet, log seulement tous les 50
+                logger.info(f"🧠 Apprentissage continu: {len(self.recent_trades)} sessions, Précision: {self.current_accuracy:.2%}")
 
         return success
 

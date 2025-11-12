@@ -249,22 +249,33 @@ class GoldTradingBot:
         else:
             logger.info("ℹ️  Mode standard (pas de modules avancés)")
 
-    def _load_capital_profile(self):
-        """Charger le profil de capital"""
-        profile_name = self.config['trading'].get('capital_profile', 'medium')
+    def _get_ai_status(self):
+        """Déterminer le statut de l'IA LSTM"""
+        try:
+            # Vérifier si l'IA est chargée
+            if self.ai_model and self.ai_model.is_trained:
+                return 'Activé'
 
-        if 'capital_profiles' not in self.config:
-            return
+            # Vérifier s'il y a un entraînement en cours
+            status_file = "models/lstm_training_complete.json"
+            if os.path.exists(status_file):
+                with open(status_file, 'r') as f:
+                    status = json.load(f)
+                if status.get('status') == 'ready':
+                    return 'Activé'
 
-        if profile_name not in self.config['capital_profiles']:
-            profile_name = 'medium'
+            # Vérifier si l'entraînement est en cours
+            training_log = "logs/lstm_training.log"
+            if os.path.exists(training_log):
+                # Vérifier si le fichier a été modifié récemment (dernières 24h)
+                import time
+                if time.time() - os.path.getmtime(training_log) < 86400:  # 24h
+                    return 'Entraînement en cours...'
 
-        profile = self.config['capital_profiles'][profile_name]
+            return 'Optionnel (TensorFlow installé)'
 
-        for key, value in profile.items():
-            self.config['strategy'][key] = value
-
-        logger.info(f"💼 Profil: {profile_name.upper()} | Risque: {profile['risk_per_trade_percent']}% | TP/SL: {profile['take_profit_pips']}/{profile['stop_loss_pips']} pips")
+        except Exception:
+            return 'Optionnel (TensorFlow installé)'
 
     def _setup_logging(self):
         """Configurer le logging coloré"""
@@ -297,6 +308,54 @@ class GoldTradingBot:
 
         if self.config['logging']['log_to_file']:
             logger.addHandler(file_handler)
+
+    def _load_capital_profile(self):
+        """Charger le profil de capital sélectionné depuis la configuration"""
+        try:
+            # Récupérer le nom du profil sélectionné
+            profile_name = self.config['trading'].get('capital_profile', 'medium')
+            logger.info(f"💼 Chargement profil capital: {profile_name}")
+
+            # Vérifier que le profil existe
+            if 'capital_profiles' not in self.config:
+                logger.warning("⚠️ Section 'capital_profiles' manquante dans config.yaml")
+                return
+
+            if profile_name not in self.config['capital_profiles']:
+                logger.warning(f"⚠️ Profil '{profile_name}' introuvable dans capital_profiles")
+                logger.info(f"📋 Profils disponibles: {list(self.config['capital_profiles'].keys())}")
+                return
+
+            # Récupérer les paramètres du profil
+            profile = self.config['capital_profiles'][profile_name]
+
+            # Appliquer les paramètres du profil à la stratégie
+            strategy_config = self.config.setdefault('strategy', {})
+
+            # Paramètres de risque et positionnement
+            strategy_config['risk_per_trade_percent'] = profile.get('risk_per_trade_percent', 1.0)
+            strategy_config['max_daily_loss_percent'] = profile.get('max_daily_loss_percent', 5.0)
+            strategy_config['max_daily_trades'] = profile.get('max_daily_trades', 10)
+            strategy_config['min_lots'] = profile.get('min_lots', 0.01)
+            strategy_config['max_lots'] = profile.get('max_lots', 1.0)
+
+            # Paramètres de stop/take profit
+            strategy_config['stop_loss_pips'] = profile.get('stop_loss_pips', 50)
+            strategy_config['take_profit_pips'] = profile.get('take_profit_pips', 100)
+
+            # Paramètres spécifiques au scalping si applicable
+            if profile_name == 'scalping':
+                strategy_config['timeframe'] = profile.get('timeframe', 'M5')
+                strategy_config['min_confidence'] = profile.get('min_confidence', 0.65)
+
+            logger.info(f"✅ Profil '{profile_name}' chargé:")
+            logger.info(f"   💰 Risque/trade: {strategy_config['risk_per_trade_percent']}%")
+            logger.info(f"   📊 Max trades/jour: {strategy_config['max_daily_trades']}")
+            logger.info(f"   🎯 SL/TP: {strategy_config['stop_loss_pips']}/{strategy_config['take_profit_pips']} pips")
+            logger.info(f"   📏 Lots: {strategy_config['min_lots']}-{strategy_config['max_lots']}")
+
+        except Exception as e:
+            logger.error(f"❌ Erreur chargement profil capital: {e}")
 
     def load_persistent_stats(self):
         """Charger les statistiques persistantes depuis un fichier JSON"""
@@ -768,7 +827,7 @@ class GoldTradingBot:
             # === PRÉDICTION HYBRIDE (Batch + Online) ===
             min_confidence = self.config['model'].get('min_confidence', 0.60)
             # 🔄 AUGMENTATION SEUIL CONFIANCE POUR SCALPING
-            scalping_min_confidence = max(min_confidence, 0.75)  # Au moins 75% pour scalping intelligent
+            scalping_min_confidence = max(min_confidence, 0.65)  # Utilise la config (0.65) au lieu de forcer 0.75
 
             should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, scalping_min_confidence)
 
@@ -1980,7 +2039,7 @@ class GoldTradingBot:
                 'sl': self.config['strategy'].get('stop_loss_pips', 0),
                 'max_daily_trades': self.config['strategy'].get('max_daily_trades', 0),
                 'mode': self.config['trading']['mode'].upper(),
-                'ai_enabled': 'Oui' if self.ai_model else 'Non'
+                'ai_enabled': self._get_ai_status()
             }
             self.telegram.send_bot_started(config_summary)
 

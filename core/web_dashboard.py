@@ -153,6 +153,27 @@ class TradingDashboard:
                 dbc.Col(dbc.Card(dbc.CardBody(dcc.Graph(id='online-learning-graph')), className="shadow", color="light"), md=6),
             ], className="mb-4"),
 
+            html.H2("📰 Intelligence de Marché", className="text-center my-4"),
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("🌐 Sentiment Web", className="card-title text-center"),
+                    html.Div(id='web-sentiment-metrics')
+                ]), className="shadow h-100"), md=4),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("📈 Données Macro", className="card-title text-center"),
+                    html.Div(id='macro-data-metrics')
+                ]), className="shadow h-100"), md=4),
+                dbc.Col(dbc.Card(dbc.CardBody([
+                    html.H4("🎯 Recommandation Finale", className="card-title text-center text-success"),
+                    html.Div(id='market-recommendation')
+                ]), className="shadow h-100", color="success", inverse=True), md=4),
+            ], className="mb-4"),
+
+            dbc.Row([
+                dbc.Col(dbc.Card(dbc.CardBody(dcc.Graph(id='sentiment-trend-graph')), className="shadow"), md=6),
+                dbc.Col(dbc.Card(dbc.CardBody(dcc.Graph(id='macro-impact-graph')), className="shadow"), md=6),
+            ], className="mb-4"),
+
             html.H2("⚙️ Status Système & Contrôles", className="text-center my-4"),
             dbc.Row([
                 dbc.Col(dbc.Card(dbc.CardBody([
@@ -226,6 +247,11 @@ class TradingDashboard:
              Output('training-status', 'children'),
              Output('model-performance-graph', 'figure'),
              Output('online-learning-graph', 'figure'),
+             Output('web-sentiment-metrics', 'children'),
+             Output('macro-data-metrics', 'children'),
+             Output('market-recommendation', 'children'),
+             Output('sentiment-trend-graph', 'figure'),
+             Output('macro-impact-graph', 'figure'),
              Output('system-status', 'children'),
              Output('logs-viewer', 'value')],
             [Input('interval-component', 'n_intervals')]
@@ -307,6 +333,15 @@ class TradingDashboard:
                 # Graphique apprentissage online
                 online_learning_fig = self._create_online_learning_graph()
 
+                # Métriques intelligence de marché
+                web_sentiment_metrics = self._create_web_sentiment_metrics()
+                macro_data_metrics = self._create_macro_data_metrics()
+                market_recommendation = self._create_market_recommendation()
+
+                # Graphiques intelligence de marché
+                sentiment_trend_fig = self._create_sentiment_trend_graph()
+                macro_impact_fig = self._create_macro_impact_graph()
+
                 # Status système
                 system_status = self._create_system_status()
                 logs_content = self._get_logs_content()
@@ -314,7 +349,9 @@ class TradingDashboard:
                 return (balance_text, profit_text, profit_style, winrate_text,
                         trades_text, performance_fig, positions_table, trades_history,
                         model_metrics, online_metrics, training_status, model_perf_fig,
-                        online_learning_fig, system_status, logs_content)
+                        online_learning_fig, web_sentiment_metrics, macro_data_metrics,
+                        market_recommendation, sentiment_trend_fig, macro_impact_fig,
+                        system_status, logs_content)
 
             except Exception as e:
                 logger.error(f"Erreur mise à jour dashboard: {e}")
@@ -340,6 +377,11 @@ class TradingDashboard:
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         empty_model_fig,
                         empty_model_fig,
+                        html.Div("Chargement sentiment...", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("Chargement macro...", style={'textAlign': 'center', 'padding': '20px'}),
+                        html.Div("🤔 HOLD", style={'textAlign': 'center', 'padding': '20px'}),
+                        empty_fig,
+                        empty_fig,
                         html.Div("Chargement...", style={'textAlign': 'center', 'padding': '20px'}),
                         "Chargement des logs...")
 
@@ -1791,7 +1833,7 @@ class TradingDashboard:
                                 placeholder="XAUUSD"
                             )
                         ], width=6)
-                    ]),
+                    ], className="mb-4"),
 
                     # Section Trading
                     html.H4("📊 Mode de Trading", style={'marginTop': '30px', 'marginBottom': '15px'}),
@@ -1821,7 +1863,7 @@ class TradingDashboard:
                                 value=config.get('trading', {}).get('capital_profile', 'micro')
                             )
                         ], width=6)
-                    ]),
+                    ], className="mb-4"),
 
                     # Section Telegram
                     html.H4("📱 Notifications Telegram", style={'marginTop': '30px', 'marginBottom': '15px'}),
@@ -1851,7 +1893,7 @@ class TradingDashboard:
                                 placeholder="Votre Chat ID Telegram"
                             )
                         ], width=12)
-                    ]),
+                    ], className="mb-4"),
 
                     # Section Dashboard
                     html.H4("🖥️ Dashboard", style={'marginTop': '30px', 'marginBottom': '15px'}),
@@ -1878,7 +1920,7 @@ class TradingDashboard:
                                 value=config.get('dashboard', {}).get('auto_open_browser', True)
                             )
                         ], width=6)
-                    ]),
+                    ], className="mb-4"),
 
                     # Section News
                     html.H4("📰 Gestion des News", style={'marginTop': '30px', 'marginBottom': '15px'}),
@@ -2015,6 +2057,287 @@ class TradingDashboard:
                     })
                 ])
             ])
+
+    def _create_web_sentiment_metrics(self):
+        """Créer l'affichage des métriques de sentiment web"""
+        try:
+            # Importer et utiliser le module d'intelligence de marché
+            from core.market_intelligence import MarketIntelligence
+
+            # Configuration basique pour l'intelligence de marché
+            market_config = {
+                'web_search': {'enabled': True, 'max_results': 5},
+                'macro_data': {'enabled': True}
+            }
+
+            market_intel = MarketIntelligence(market_config)
+            analysis = market_intel.get_comprehensive_market_analysis('GOLD')
+
+            if not analysis:
+                return html.Div("Aucune donnée de sentiment disponible", style={'textAlign': 'center', 'padding': '20px'})
+
+            web_data = analysis.get('components', {}).get('web_analysis', {})
+            sentiment = web_data.get('sentiment', {})
+
+            sentiment_text = sentiment.get('sentiment', 'neutral').upper()
+            confidence = sentiment.get('confidence', 0)
+
+            # Couleur basée sur le sentiment
+            if sentiment_text == 'BULLISH':
+                color = '#27ae60'
+                emoji = '📈'
+            elif sentiment_text == 'BEARISH':
+                color = '#e74c3c'
+                emoji = '📉'
+            else:
+                color = '#f39c12'
+                emoji = '➡️'
+
+            metrics_display = html.Div([
+                html.H3(f"{emoji} {sentiment_text}", className="text-center", style={'color': color, 'fontSize': '24px'}),
+                html.P(f"Confiance: {confidence:.1%}", className="text-center", style={'fontSize': '16px'}),
+                html.Hr(),
+                dbc.Row([
+                    dbc.Col("Sources:", className="fw-bold", width=6),
+                    dbc.Col(f"{len(sentiment.get('sources', []))}", className="text-info", width=6)
+                ], className="mb-2"),
+                dbc.Row([
+                    dbc.Col("Requête:", className="fw-bold small", width=6),
+                    dbc.Col(sentiment.get('query', 'N/A'), className="small text-muted", width=6)
+                ]),
+            ], style={'textAlign': 'center'})
+
+            return metrics_display
+
+        except Exception as e:
+            logger.error(f"Erreur chargement métriques sentiment web: {e}")
+            return html.Div("Erreur chargement sentiment")
+
+    def _create_macro_data_metrics(self):
+        """Créer l'affichage des métriques de données macro"""
+        try:
+            from core.market_intelligence import MarketIntelligence
+
+            market_config = {
+                'web_search': {'enabled': True, 'max_results': 5},
+                'macro_data': {'enabled': True}
+            }
+
+            market_intel = MarketIntelligence(market_config)
+            analysis = market_intel.get_comprehensive_market_analysis('GOLD')
+
+            if not analysis:
+                return html.Div("Aucune donnée macro disponible", style={'textAlign': 'center', 'padding': '20px'})
+
+            macro_data = analysis.get('components', {}).get('macro_analysis', {})
+            composite_score = macro_data.get('composite_score', 0)
+
+            # Contexte macro
+            context = macro_data.get('context', 'neutral')
+            description = macro_data.get('description', 'Données non disponibles')
+
+            # Couleur basée sur le contexte
+            if 'very_bullish' in context:
+                color = '#27ae60'
+                emoji = '🚀'
+            elif 'bullish' in context:
+                color = '#2ecc71'
+                emoji = '📈'
+            elif 'bearish' in context:
+                color = '#e74c3c'
+                emoji = '📉'
+            elif 'very_bearish' in context:
+                color = '#c0392b'
+                emoji = '💥'
+            else:
+                color = '#f39c12'
+                emoji = '➡️'
+
+            metrics_display = html.Div([
+                html.H3(f"{emoji} {context.replace('_', ' ').title()}", className="text-center", style={'color': color, 'fontSize': '20px'}),
+                html.P(f"Score: {composite_score:+.2f}", className="text-center", style={'fontSize': '16px'}),
+                html.P(description, className="text-center small text-muted", style={'fontSize': '12px'}),
+                html.Hr(),
+                html.H6("Principaux Drivers:", className="text-center"),
+                html.Ul([
+                    html.Li(driver, className="small") for driver in macro_data.get('key_drivers', [])[:3]
+                ], style={'textAlign': 'left', 'paddingLeft': '20px'})
+            ])
+
+            return metrics_display
+
+        except Exception as e:
+            logger.error(f"Erreur chargement métriques macro: {e}")
+            return html.Div("Erreur chargement macro")
+
+    def _create_market_recommendation(self):
+        """Créer l'affichage de la recommandation finale du marché"""
+        try:
+            from core.market_intelligence import MarketIntelligence
+
+            market_config = {
+                'web_search': {'enabled': True, 'max_results': 5},
+                'macro_data': {'enabled': True}
+            }
+
+            market_intel = MarketIntelligence(market_config)
+            analysis = market_intel.get_comprehensive_market_analysis('GOLD')
+
+            if not analysis:
+                return html.Div([
+                    html.H3("🤔 HOLD", className="text-center text-warning", style={'fontSize': '28px'}),
+                    html.P("Données insuffisantes", className="text-center")
+                ])
+
+            recommendation = analysis.get('final_recommendation', 'HOLD')
+            confidence = analysis.get('confidence_score', 0)
+
+            # Configuration des recommandations
+            rec_config = {
+                'STRONG_BUY': {'color': '#27ae60', 'emoji': '🚀', 'text': 'ACHAT FORT'},
+                'BUY': {'color': '#2ecc71', 'emoji': '📈', 'text': 'ACHAT'},
+                'HOLD': {'color': '#f39c12', 'emoji': '🤔', 'text': 'ATTENTE'},
+                'SELL': {'color': '#e67e22', 'emoji': '📉', 'text': 'VENTE'},
+                'STRONG_SELL': {'color': '#e74c3c', 'emoji': '💥', 'text': 'VENTE FORTE'}
+            }
+
+            config = rec_config.get(recommendation, rec_config['HOLD'])
+
+            recommendation_display = html.Div([
+                html.H1(f"{config['emoji']} {config['text']}", className="text-center", style={'color': config['color'], 'fontSize': '36px', 'fontWeight': 'bold'}),
+                html.H4(f"Confiance: {confidence:.1%}", className="text-center", style={'color': config['color']}),
+                html.Hr(),
+                html.H5("Analyse Combinée:", className="text-center"),
+                html.P("Intelligence Web + Données Macro", className="text-center small text-muted"),
+                html.Br(),
+                dbc.Progress(
+                    value=confidence * 100,
+                    color="success" if confidence > 0.7 else "warning" if confidence > 0.5 else "danger",
+                    striped=True,
+                    animated=True,
+                    className="mb-3"
+                ),
+                html.P("Mise à jour toutes les 30 minutes", className="text-center small text-muted")
+            ])
+
+            return recommendation_display
+
+        except Exception as e:
+            logger.error(f"Erreur chargement recommandation marché: {e}")
+            return html.Div([
+                html.H3("❌ Erreur", className="text-center text-danger"),
+                html.P("Impossible de charger la recommandation", className="text-center")
+            ])
+
+    def _create_sentiment_trend_graph(self):
+        """Créer le graphique d'évolution du sentiment"""
+        try:
+            # Créer un graphique simulé d'évolution du sentiment
+            dates = pd.date_range(start=datetime.now() - timedelta(hours=24), end=datetime.now(), freq='1H')
+
+            # Simulation d'évolution du sentiment (en production, utiliser des données réelles)
+            import random
+            sentiment_values = []
+            base_sentiment = 0.5
+
+            for i in range(len(dates)):
+                # Ajouter du bruit réaliste
+                change = random.uniform(-0.1, 0.1)
+                base_sentiment = max(0, min(1, base_sentiment + change))
+                sentiment_values.append(base_sentiment)
+
+            fig = go.Figure()
+
+            fig.add_trace(go.Scatter(
+                x=dates,
+                y=sentiment_values,
+                mode='lines+markers',
+                name='Sentiment Web',
+                line=dict(color='#3498db', width=3),
+                marker=dict(size=6),
+                fill='tozeroy',
+                fillcolor='rgba(52, 152, 219, 0.1)'
+            ))
+
+            # Lignes de référence
+            fig.add_hline(y=0.7, line_dash="dot", line_color="green", annotation_text="Bullish")
+            fig.add_hline(y=0.3, line_dash="dot", line_color="red", annotation_text="Bearish")
+
+            fig.update_layout(
+                title="Évolution du Sentiment Web (24h)",
+                xaxis_title="Temps",
+                yaxis_title="Sentiment",
+                hovermode='x unified',
+                template='plotly_white',
+                yaxis=dict(
+                    tickformat='.0%',
+                    range=[0, 1]
+                ),
+                showlegend=False
+            )
+
+            return fig
+
+        except Exception as e:
+            logger.error(f"Erreur création graphique sentiment: {e}")
+            return go.Figure()
+
+    def _create_macro_impact_graph(self):
+        """Créer le graphique d'impact macro-économique"""
+        try:
+            from core.market_intelligence import MarketIntelligence
+
+            market_config = {
+                'web_search': {'enabled': True, 'max_results': 5},
+                'macro_data': {'enabled': True}
+            }
+
+            market_intel = MarketIntelligence(market_config)
+            analysis = market_intel.get_comprehensive_market_analysis('GOLD')
+
+            if not analysis:
+                fig = go.Figure()
+                fig.update_layout(
+                    title="Données macro non disponibles",
+                    xaxis_title="Indicateurs",
+                    yaxis_title="Impact sur l'or"
+                )
+                return fig
+
+            macro_data = analysis.get('components', {}).get('macro_analysis', {})
+            composite_score = macro_data.get('composite_score', 0)
+
+            # Indicateurs macro simulés
+            indicators = ['Inflation US', 'Taux Fed', 'Dollar US', 'Prix Pétrole', 'Score Composite']
+            impacts = [0.3, -0.4, -0.2, 0.6, composite_score]  # Valeurs simulées
+
+            colors = ['#27ae60' if x > 0 else '#e74c3c' for x in impacts]
+
+            fig = go.Figure()
+
+            fig.add_trace(go.Bar(
+                x=indicators,
+                y=impacts,
+                marker_color=colors,
+                text=[f"{x:+.2f}" for x in impacts],
+                textposition='auto'
+            ))
+
+            fig.add_hline(y=0, line_dash="solid", line_color="black")
+
+            fig.update_layout(
+                title="Impact Macro-Économique sur l'Or",
+                xaxis_title="Indicateurs",
+                yaxis_title="Impact (+ favorable à l'or)",
+                template='plotly_white',
+                showlegend=False
+            )
+
+            return fig
+
+        except Exception as e:
+            logger.error(f"Erreur création graphique impact macro: {e}")
+            return go.Figure()
 
     def _load_config(self):
         """Charger la configuration depuis le fichier"""

@@ -244,7 +244,7 @@ class TelegramNotifier:
 📈 <b>Max Trades/Jour:</b> {config_summary.get('max_daily_trades', 0)}
 
 🤖 <b>Mode:</b> {config_summary.get('mode', 'DEMO')}
-⚡ <b>IA LSTM:</b> {config_summary.get('ai_enabled', 'Non')}
+⚡ <b>IA LSTM:</b> {config_summary.get('ai_enabled', 'Optionnel (non installé)')}
 
 ⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 """
@@ -285,4 +285,148 @@ class TelegramNotifier:
 
         except Exception as e:
             logger.error(f"Erreur notification arrêt: {e}")
+            return False
+
+    def send_weekly_summary(self, summary):
+        """
+        Notifier résumé hebdomadaire
+
+        Args:
+            summary: Dictionnaire avec stats hebdomadaires
+        """
+        try:
+            message = f"""
+📊 <b>Résumé Hebdomadaire - GOLD Trading Bot</b>
+
+💰 <b>Performance:</b>
+• Profit Total: ${summary.get('total_profit', 0):+.2f}
+• Trades: {summary.get('total_trades', 0)}
+• Win Rate: {summary.get('win_rate', 0):.1%}
+• Profit Factor: {summary.get('profit_factor', 1):.2f}
+
+📈 <b>Trades par Jour:</b>
+• Lundi: {summary.get('trades_monday', 0)}
+• Mardi: {summary.get('trades_tuesday', 0)}
+• Mercredi: {summary.get('trades_wednesday', 0)}
+• Jeudi: {summary.get('trades_thursday', 0)}
+• Vendredi: {summary.get('trades_friday', 0)}
+
+🎯 <b>Meilleurs Trades:</b>
+{summary.get('best_trade', 'N/A')}
+
+⚠️ <b>Pires Trades:</b>
+{summary.get('worst_trade', 'N/A')}
+
+⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+"""
+
+            return self._send_message(message)
+
+        except Exception as e:
+            logger.error(f"Erreur notification hebdomadaire: {e}")
+            return False
+
+    def send_monthly_summary(self, summary):
+        """
+        Notifier résumé mensuel
+
+        Args:
+            summary: Dictionnaire avec stats mensuelles
+        """
+        try:
+            message = f"""
+📊 <b>Résumé Mensuel - GOLD Trading Bot</b>
+
+💰 <b>Performance:</b>
+• Profit Total: ${summary.get('total_profit', 0):+.2f}
+• Trades: {summary.get('total_trades', 0)}
+• Win Rate: {summary.get('win_rate', 0):.1%}
+• Profit Factor: {summary.get('profit_factor', 1):.2f}
+
+📅 <b>Statistiques:</b>
+• Jours de Trading: {summary.get('trading_days', 0)}
+• Profit Moyen/Jour: ${summary.get('avg_daily_profit', 0):+.2f}
+• Max Drawdown: ${summary.get('max_drawdown', 0):.2f}
+
+🎯 <b>Performance par Semaine:</b>
+{summary.get('weekly_performance', 'N/A')}
+
+⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+"""
+
+            return self._send_message(message)
+
+        except Exception as e:
+            logger.error(f"Erreur notification mensuelle: {e}")
+            return False
+
+    def send_news_alert(self, news_data):
+        """
+        Notifier alerte news importante
+
+        Args:
+            news_data: Dictionnaire avec infos de la news
+        """
+        try:
+            impact_emoji = "🚨" if news_data.get('impact') == 'high' else "⚠️" if news_data.get('impact') == 'medium' else "ℹ️"
+
+            message = f"""
+{impact_emoji} <b>Alerte News - {news_data.get('currency', 'GOLD')}</b>
+
+📰 <b>{news_data.get('title', 'Titre non disponible')}</b>
+
+📝 {news_data.get('description', 'Description non disponible')[:300]}...
+
+⏰ {news_data.get('timestamp', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))}
+"""
+
+            return self._send_message(message)
+
+        except Exception as e:
+            logger.error(f"Erreur notification news: {e}")
+            return False
+
+    def send_market_sentiment(self, sentiment_data):
+        """
+        Notifier changement de sentiment marché
+
+        Args:
+            sentiment_data: Dictionnaire avec analyse de sentiment
+        """
+        try:
+            sentiment = sentiment_data.get('sentiment', 'neutral')
+            confidence = sentiment_data.get('confidence', 0)
+
+            if sentiment == 'bullish':
+                emoji = "🟢"
+                color = "VERT"
+            elif sentiment == 'bearish':
+                emoji = "🔴"
+                color = "ROUGE"
+            else:
+                emoji = "🟡"
+                color = "NEUTRE"
+
+            message = f"""
+{emoji} <b>Sentiment Marché - GOLD</b>
+
+📊 <b>Sentiment: {color.upper()}</b>
+🎯 <b>Confiance: {confidence:.1%}</b>
+
+📈 <b>Analyse:</b>
+• Articles analysés: {sentiment_data.get('articles_analyzed', 0)}
+• Positifs: {sentiment_data.get('positive_articles', 0)}
+• Négatifs: {sentiment_data.get('negative_articles', 0)}
+• Neutres: {sentiment_data.get('neutral_articles', 0)}
+
+📰 <b>Dernier article:</b>
+{sentiment_data.get('latest_article', 'N/A')[:200]}...
+
+⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+"""
+
+            return self._send_message(message)
+
+        except Exception as e:
+            logger.error(f"Erreur notification sentiment: {e}")
             return False
