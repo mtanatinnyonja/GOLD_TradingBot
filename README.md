@@ -3,19 +3,20 @@
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
 [![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
-[![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.1%20Pro-brightgreen.svg)](#)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > Bot de trading automatisé pour XAU (Gold) utilisant de l'IA avancée et un pipeline d'entraînement résilient.
 
 ---
 
-## ✨ Nouveautés importantes
+## ✨ Nouveautés v2.1
 
-- **START_BOT.bat** exécute automatiquement `tools/sync_mt5_history.py` pour récupérer et persister l'historique MT5 (canonique) dans `logs/trades_history.json`. Déduplication incluse. Pour désactiver : définissez `SKIP_MT5_SYNC=1`.
-- **`goldenv-tf`** : venv séparé pour TensorFlow. `START_BOT.bat` détecte `goldenv-tf` et l'utilisera si TF y est installé (permet d'éviter d'installer TF dans le venv de production).
-- **Entraînement chunked** : `TRAIN_ML.bat` et le réentraînement automatique lancent `tools.train_from_csv` avec `--chunks 5` par défaut. Chaque chunk produit des checkpoints dans `models/` et un rapport `models/chunk_train_report_*.json`.
-- **Diagnostics améliorés** : synchronisation écrit maintenant des dumps (`logs/mt5_deals_raw_*.json`, `logs/mt5_symbol_list_*.json`, `logs/mt5_selected_symbol.txt`) pour aide au débogage des symboles broker-spécifiques.
+- **🧹 Scripts de nettoyage automatique** : `CLEANUP.bat` et `CLEANUP.ps1` pour maintenance hebdomadaire
+- **📊 Téléchargement optimisé** : Sauvegarde directe vers `gold_history_latest.csv` (plus d'archives)
+- **🔧 Support multi-brokers** : XAUUSDM pour XM, auto-détection des symboles
+- **📈 Entraînement propre** : Nettoyage automatique des anciens modèles et caches
+- **⚡ Performance améliorée** : Moins de fichiers temporaires, démarrage plus rapide
 
 ---
 
@@ -70,12 +71,36 @@ python -m tools.train_from_csv data\gold_history_latest.csv --chunks 5
 
 ---
 
+## 🧹 Maintenance & Nettoyage
+
+### Nettoyage manuel
+```powershell
+# Script batch simple (recommandé)
+CLEANUP.bat
+
+# Script PowerShell avancé
+.\CLEANUP.ps1                 # Interactif
+.\CLEANUP.ps1 -Force         # Sans confirmation
+.\CLEANUP.ps1 -DryRun        # Mode test
+```
+
+### Nettoyage automatique hebdomadaire
+Configurez le Planificateur de tâches Windows :
+1. Rechercher "Planificateur de tâches"
+2. Créer tâche → "Hebdomadairement" → Lundi 02h00
+3. Action : `C:\GOLD_TradingBot\CLEANUP.bat`
+4. Démarrer dans : `C:\GOLD_TradingBot`
+
+> **Nettoyé automatiquement** : Logs anciens, caches, métriques, fichiers temporaires MT5
+
+---
+
 ## 📁 Structure du projet
 
 ```
 GOLD_TradingBot/
 ├── 📁 core/                    # Modules principaux
-│   ├── mt5_connector.py        # Interface MetaTrader 5
+│   ├── mt5_connector.py        # Interface MetaTrader 5 (multi-brokers)
 │   ├── technical_indicators.py # 40+ indicateurs techniques
 │   ├── advanced_ml_model.py    # Ensemble ML (RF + GB + XGB)
 │   ├── advanced_ai_model.py    # IA LSTM (optionnel)
@@ -83,12 +108,15 @@ GOLD_TradingBot/
 ├── 📁 strategies/              # Stratégies spécialisées
 ├── 📁 tools/                   # Utilitaires
 │   ├── train_from_csv.py       # Pipeline d'entraînement
+│   ├── download_mt5_data.py    # Téléchargement données MT5
 │   ├── sync_mt5_history.py     # Synchronisation MT5
 │   └── check_tensorflow.py     # Vérification TF
 ├── 📁 data/                    # Données historiques
+│   └── gold_history_latest.csv # Données principales
 ├── 📁 models/                  # Modèles entraînés
 ├── 📁 logs/                    # Logs et historique
 ├── 📁 docs/                    # Documentation complète
+├── CLEANUP.bat                 # 🆕 Nettoyage automatique
 ├── config.yaml                 # Configuration centrale
 ├── gold_bot.py                 # Bot principal
 ├── START_BOT.bat               # Launcher Windows
@@ -104,6 +132,7 @@ Consultez `docs/` pour les guides détaillés :
 | Guide | Description |
 |-------|-------------|
 | **[Home.md](docs/Home.md)** | Index complet de la documentation |
+| **[MAINTENANCE.md](docs/MAINTENANCE.md)** | 🆕 Nettoyage et maintenance automatique |
 | **[Quick-Start-Guide.md](docs/Quick-Start-Guide.md)** | Démarrage en 10 minutes |
 | **[Installation-Guide.md](docs/Installation-Guide.md)** | Installation complète |
 | **[ML-Engine.md](docs/ML-Engine.md)** | Fonctionnement de l'IA |
@@ -112,6 +141,7 @@ Consultez `docs/` pour les guides détaillés :
 | **[TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md)** | Notifications Telegram |
 | **[DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)** | Déploiement serveur |
 | **[ONLINE_LEARNING_GUIDE.md](docs/ONLINE_LEARNING_GUIDE.md)** | Apprentissage continu |
+| **[CLEANUP_README.md](docs/CLEANUP_README.md)** | Scripts de nettoyage détaillés |
 
 ---
 
@@ -155,8 +185,10 @@ model:
 | Outil | Commande | Description |
 |-------|----------|-------------|
 | **Synchronisation MT5** | `tools/sync_mt5_history.py` | Historique trades (auto au démarrage) |
+| **Téléchargement données** | `tools/download_mt5_data.py` | Données MT5 avec auto-détection symbole |
 | **Entraînement** | `tools/train_from_csv.py` | Pipeline ML avec chunking |
 | **Vérification TF** | `tools/check_tensorflow.py` | Test TensorFlow non invasif |
+| **Nettoyage** | `CLEANUP.bat` | 🆕 Maintenance automatique |
 | **Nettoyage historique** | `tools/clean_trades_history.py` | Purge entrées suspectes |
 
 ---
