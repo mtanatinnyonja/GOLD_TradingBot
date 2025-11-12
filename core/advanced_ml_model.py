@@ -479,13 +479,22 @@ class AdvancedTradingMLModel:
             self.scalers = {}
 
             # Lister tous les fichiers de modèles
-            model_files = [f for f in os.listdir(self.model_path) if f.startswith('model_advanced_') and f.endswith('.pkl') and 'latest' not in f]
+            # By default we exclude the special 'latest' file to build an ensemble only
+            # from timestamped checkpoints. Allow opting-in via config key
+            include_latest = bool(self.config.get('include_latest_in_ensemble', False))
+            if include_latest:
+                model_files = [f for f in os.listdir(self.model_path) if f.startswith('model_advanced_') and f.endswith('.pkl')]
+            else:
+                model_files = [f for f in os.listdir(self.model_path) if f.startswith('model_advanced_') and f.endswith('.pkl') and 'latest' not in f]
 
             if not model_files:
                 logger.warning("⚠️ Aucun modèle trouvé")
                 return False
 
             logger.info(f"🔍 {len(model_files)} modèles trouvés")
+
+            if include_latest:
+                logger.info("ℹ️ include_latest_in_ensemble=True -> 'model_advanced_latest.pkl' (if present) will be included in the ensemble")
 
             # Charger chaque modèle
             for model_file in model_files:
