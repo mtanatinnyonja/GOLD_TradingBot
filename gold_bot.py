@@ -1410,7 +1410,8 @@ class GoldTradingBot:
                     logger.info(f"🔒 Lock entraînement créé: {training_lock}")
 
                     # Lancer le réentraînement via subprocess (utiliser le module tools.train_from_csv)
-                    cmd = ['python', '-m', 'tools.train_from_csv', csv_path]
+                    # Use chunked training (better for large CSVs). Chunks count can be tuned.
+                    cmd = ['python', '-m', 'tools.train_from_csv', csv_path, '--chunks', '5']
                     logger.info(f"🚀 Lancement subprocess: {' '.join(cmd)}")
 
                     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=os.getcwd())
@@ -1526,23 +1527,41 @@ class GoldTradingBot:
                     added = 0
                     for d in mt5_deals:
                         mid = d.get('mt5_id') or d.get('deal') or d.get('order') or d.get('position_id')
+                        # safety: normalize missing/0 ids and missing symbols
+                        symbol = d.get('symbol') or d.get('ticker') or ''
                         if mid is None:
                             # fallback: use time+symbol+price
-                            mid = f"{d.get('time')}-{d.get('symbol')}-{d.get('price')}"
-                        if str(mid) in existing_ids:
+                            mid = f"{d.get('time')}-{symbol}-{d.get('price')}"
+
+                        # Skip obviously invalid/placeholder deals
+                        try:
+                            mid_str = str(mid)
+                        except Exception:
+                            mid_str = ''
+
+                        if mid_str in existing_ids:
                             continue
+
+                        if mid_str in ('0', 'None', ''):
+                            logger.debug(f"ℹ️ Ignoring MT5 deal with invalid id: {mid_str} | raw: {d}")
+                            continue
+
+                        if not symbol or str(symbol).strip() == '':
+                            logger.debug(f"ℹ️ Ignoring MT5 deal with missing symbol: {mid_str} | raw: {d}")
+                            continue
+
                         # Map deal keys to the trade_info schema partially
                         entry = {
                             'mt5_id': mid,
                             'timestamp': d.get('time') or d.get('timestamp'),
-                            'symbol': d.get('symbol'),
+                            'symbol': symbol,
                             'volume': d.get('volume'),
                             'price': d.get('price'),
                             'profit': d.get('profit'),
                             'comment': d.get('comment')
                         }
                         history.append(entry)
-                        existing_ids.add(str(mid))
+                        existing_ids.add(mid_str)
                         added += 1
 
                     if added > 0:
@@ -1641,21 +1660,37 @@ class GoldTradingBot:
             added = 0
             for d in mt5_deals:
                 mid = d.get('mt5_id') or d.get('deal') or d.get('order') or d.get('position_id')
+                symbol = d.get('symbol') or d.get('ticker') or ''
                 if mid is None:
-                    mid = f"{d.get('time')}-{d.get('symbol')}-{d.get('price')}"
-                if str(mid) in existing_ids:
+                    mid = f"{d.get('time')}-{symbol}-{d.get('price')}"
+
+                try:
+                    mid_str = str(mid)
+                except Exception:
+                    mid_str = ''
+
+                if mid_str in existing_ids:
                     continue
+
+                if mid_str in ('0', 'None', ''):
+                    logger.debug(f"ℹ️ Ignoring MT5 deal with invalid id on startup sync: {mid_str} | raw: {d}")
+                    continue
+
+                if not symbol or str(symbol).strip() == '':
+                    logger.debug(f"ℹ️ Ignoring MT5 deal with missing symbol on startup sync: {mid_str} | raw: {d}")
+                    continue
+
                 entry = {
                     'mt5_id': mid,
                     'timestamp': d.get('time') or d.get('timestamp'),
-                    'symbol': d.get('symbol'),
+                    'symbol': symbol,
                     'volume': d.get('volume'),
                     'price': d.get('price'),
                     'profit': d.get('profit'),
                     'comment': d.get('comment')
                 }
                 history.append(entry)
-                existing_ids.add(str(mid))
+                existing_ids.add(mid_str)
                 added += 1
 
             # Trier et limiter
@@ -1909,6 +1944,31 @@ class GoldTradingBot:
             self.telegram.send_bot_started(config_summary)
 
         self.is_running = True
+        # --- Live online learning monitor (attach MT5 connector) ---
+        try:
+            ol_cfg = self.config.get('online_learning', {})
+            ol_enabled = ol_cfg.get('enabled', True)
+            if ol_enabled and getattr(self, 'online_model', None):
+                # default feature extractor uses the same extraction as for signals
+                def _fe(deal, ctx=None):
+                    try:
+                        # Reuse existing extraction mechanism by providing a synthetic signal
+                        sig = {'confidence': 0.5, 'atr': deal.get('profit', 0) if isinstance(deal, dict) else 0}
+                        return self._extract_features_from_signal(sig)
+                    except Exception:
+                        # fallback minimal vector
+                        try:
+                            return [deal.get('price'), deal.get('volume'), deal.get('profit')]
+                        except Exception:
+                            return [0, 0, 0]
+
+                self.online_model.attach_connector(self.mt5, feature_extractor=_fe)
+                poll = int(ol_cfg.get('poll_interval_sec', 30))
+                self.online_model.start_live_monitor(poll_interval_sec=poll)
+                logger.info(f"🟢 Live online learning monitor démarré (poll={poll}s)")
+
+        except Exception as e:
+            logger.warning(f"⚠️ Impossible de démarrer live online monitor: {e}")
         last_analysis_time = None
         last_monitoring_time = None
         last_market_analysis_time = None
