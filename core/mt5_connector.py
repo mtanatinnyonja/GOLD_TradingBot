@@ -36,6 +36,7 @@ class MT5Connector:
             'XAUUSD.',    # Certains brokers
             'XAUUSM',     # Variante courante (majuscules)
             'XAUUSm',     # Variante Exness / broker avec suffixe 'm'
+            'XAUUSDM',    # XM variante (XAUUSD Micro)
             'GOLD',       # Alias commun
             'GOLD.',      # Avec point
             'XAU/USD',    # Format slash

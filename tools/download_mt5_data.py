@@ -17,12 +17,40 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def download_mt5_data(symbol='XAUUSD', timeframe=mt5.TIMEFRAME_H1, start_date=None, output_file=None):
+def detect_gold_symbol():
+    """
+    Détecter automatiquement le symbole GOLD disponible sur ce broker
+    Essaie plusieurs variantes courantes
+    """
+    gold_symbols = [
+        'XAUUSD',     # Standard (IC Markets, FTMO, etc.)
+        'XAUUSD.a',   # XM suffix
+        'XAUUSD.',    # Certains brokers
+        'XAUUSM',     # Variante courante (majuscules)
+        'XAUUSm',     # Variante Exness / broker avec suffixe 'm'
+        'XAUUSDM',    # XM variante (XAUUSD Micro)
+        'GOLD',       # Alias commun
+        'GOLD.',      # Avec point
+        'XAU/USD',    # Format slash
+        'XAUUSD#',    # Avec hashtag
+    ]
+    
+    for symbol in gold_symbols:
+        if mt5.symbol_select(symbol, True):
+            logger.info(f"✅ Symbole GOLD détecté: {symbol}")
+            return symbol
+    
+    logger.error("❌ Aucun symbole GOLD trouvé sur ce broker")
+    logger.info("💡 Symboles testés: " + ", ".join(gold_symbols))
+    return None
+
+
+def download_mt5_data(symbol=None, timeframe=mt5.TIMEFRAME_H1, start_date=None, output_file=None):
     """
     Télécharger les données historiques depuis MT5
 
     Args:
-        symbol: Symbole à télécharger (défaut: XAUUSD)
+        symbol: Symbole à télécharger (défaut: auto-détection)
         timeframe: Timeframe MT5 (défaut: H1)
         start_date: Date de début (défaut: 5 ans en arrière)
         output_file: Fichier de sortie CSV (défaut: data/gold_history_YYYYMMDD.csv)
@@ -61,11 +89,20 @@ def download_mt5_data(symbol='XAUUSD', timeframe=mt5.TIMEFRAME_H1, start_date=No
 
     logger.info("✅ Connecté à MT5")
 
-    # Vérifier le symbole
-    if not mt5.symbol_select(symbol, True):
-        logger.error(f"❌ Impossible de sélectionner le symbole {symbol}")
-        mt5.shutdown()
-        return None
+    # Détection automatique du symbole si non spécifié
+    if symbol is None:
+        symbol = detect_gold_symbol()
+        if symbol is None:
+            mt5.shutdown()
+            return None
+    else:
+        # Vérifier le symbole spécifié
+        if not mt5.symbol_select(symbol, True):
+            logger.warning(f"⚠️ Symbole {symbol} non disponible, tentative de détection automatique...")
+            symbol = detect_gold_symbol()
+            if symbol is None:
+                mt5.shutdown()
+                return None
 
     logger.info(f"✅ Symbole {symbol} sélectionné")
 
@@ -149,18 +186,31 @@ def main():
     import sys
 
     # Paramètres par défaut
-    symbol = 'XAUUSD'
+    symbol = None  # Auto-détection
     start_date = datetime.now() - timedelta(days=5*365)  # 5 ans par défaut
 
     # Vérifier les arguments
     if len(sys.argv) > 1:
-        # Format: python download_mt5_data.py [YYYY-MM-DD]
+        arg = sys.argv[1]
+        # Si c'est une date
+        if arg.replace('-', '').isdigit() and len(arg) == 10:
+            try:
+                start_date = datetime.strptime(arg, '%Y-%m-%d')
+            except ValueError:
+                print("❌ Format de date invalide. Utilisez: YYYY-MM-DD")
+                print("Exemple: python download_mt5_data.py 2020-01-01")
+                return
+        else:
+            # Sinon c'est un symbole
+            symbol = arg
+            print(f"🔍 Utilisation du symbole spécifié: {symbol}")
+    
+    if len(sys.argv) > 2:
+        # Deuxième argument = date
         try:
-            date_str = sys.argv[1]
-            start_date = datetime.strptime(date_str, '%Y-%m-%d')
+            start_date = datetime.strptime(sys.argv[2], '%Y-%m-%d')
         except ValueError:
-            print("❌ Format de date invalide. Utilisez: YYYY-MM-DD")
-            print("Exemple: python download_mt5_data.py 2024-01-01")
+            print("❌ Format de date invalide pour le deuxième argument")
             return
 
     # Télécharger les données
