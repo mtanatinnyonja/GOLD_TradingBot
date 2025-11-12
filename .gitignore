@@ -21,6 +21,9 @@ models/
 *.joblib
 *.txt
 
+# Bot runtime files
+bot.pid
+
 # Editor/OS
 .vscode/
 .DS_Store
