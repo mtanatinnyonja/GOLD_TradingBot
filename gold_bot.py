@@ -1439,8 +1439,15 @@ class GoldTradingBot:
 
         # Lancer le dashboard web si activé
         if self.dashboard:
+            # For safety: do not auto-open the user's browser when the bot starts.
+            # Start the dashboard server in background but keep auto_open False so
+            # the operator can open the URL manually when needed.
+            try:
+                self.dashboard.auto_open = False
+            except Exception:
+                pass
             self.dashboard.run_in_thread()
-            logger.info(f"🌐 Dashboard disponible: http://127.0.0.1:{self.config.get('dashboard', {}).get('port', 8050)}\n")
+            logger.info(f"🌐 Dashboard serveur lancé (n'ouvrira pas automatiquement le navigateur). Accès: http://127.0.0.1:{self.config.get('dashboard', {}).get('port', 8050)}\n")
 
         # Notification Telegram démarrage
         if self.telegram and self.config.get('notifications', {}).get('notify_bot_start', True):
