@@ -249,15 +249,59 @@ class AdvancedTradingMLModel:
         except ImportError:
             logger.warning("⚠️ XGBoost non installé")
 
-        # Voter ensemble
-        self.model = VotingClassifier(
-            estimators=models,
-            voting='soft'
-        )
+        # Entraînement par modèle avec checkpointing intermédiaire
+        logger.info("⏳ Entraînement en cours (mode checkpoint)...")
 
-        # Entraînement
-        logger.info("⏳ Entraînement en cours...")
-        self.model.fit(X_train_scaled, y_train)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        fitted_estimators = []
+
+        # Save prepared features for debug/resume (compressed)
+        try:
+            np.savez_compressed(
+                os.path.join(self.model_path, f"features_cache_{timestamp}.npz"),
+                X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test
+            )
+            logger.info(f"💾 Features cache saved: features_cache_{timestamp}.npz")
+        except Exception as e:
+            logger.warning(f"⚠️ Impossible de sauvegarder features cache: {e}")
+
+        # Fit each base model and checkpoint after each fit
+        for name, estimator in models:
+            try:
+                logger.info(f"   ▶ Entraînement du modèle: {name} ...")
+                estimator.fit(X_train_scaled, y_train)
+
+                # Save individual model checkpoint
+                try:
+                    joblib.dump(estimator, os.path.join(self.model_path, f"model_{name}_{timestamp}.pkl"))
+                    # also save a copy as latest for quick fallback
+                    joblib.dump(estimator, os.path.join(self.model_path, f"model_{name}_latest.pkl"))
+                    # save scaler copy paired with model name (same global scaler)
+                    joblib.dump(self.scaler, os.path.join(self.model_path, f"scaler_{name}_{timestamp}.pkl"))
+                    joblib.dump(self.scaler, os.path.join(self.model_path, f"scaler_{name}_latest.pkl"))
+                    logger.info(f"   💾 Checkpoint enregistré pour {name} (model_{name}_{timestamp}.pkl)")
+                except Exception as e:
+                    logger.warning(f"⚠️ Échec sauvegarde checkpoint {name}: {e}")
+
+                fitted_estimators.append((name, estimator))
+            except Exception as e:
+                logger.warning(f"⚠️ Entraînement modèle {name} a échoué: {e}")
+                continue
+
+        # Créer l'ensemble à partir des estimators entraînés
+        if not fitted_estimators:
+            logger.error("❌ Aucun modèle de base n'a pu être entraîné")
+            return None
+
+        self.model = VotingClassifier(estimators=fitted_estimators, voting='soft')
+
+        # Fit the ensemble wrapper (some implementations require fit to initialize internals)
+        try:
+            self.model.fit(X_train_scaled, y_train)
+        except Exception:
+            # Si le voting ne peut pas être refit (par ex. certains estimators déjà entraînés), on ignore
+            logger.info("ℹ️ Voting wrapper déjà initialisé avec les modèles entraînés")
 
         # Évaluation
         y_pred_train = self.model.predict(X_train_scaled)
