@@ -56,7 +56,7 @@ except ImportError:
     TELEGRAM_AVAILABLE = False
 
 try:
-    from core.web_dashboard import TradingDashboard
+    from core.web_dashboard import ModernTradingDashboard
     DASHBOARD_AVAILABLE = True
 except ImportError:
     DASHBOARD_AVAILABLE = False
@@ -124,7 +124,7 @@ class GoldTradingBot:
         # Dashboard Web (NOUVEAU)
         self.dashboard = None
         if DASHBOARD_AVAILABLE and self.config.get('dashboard', {}).get('enabled', False):
-            self.dashboard = TradingDashboard(self.config, bot_instance=self)
+            self.dashboard = ModernTradingDashboard(self.config, bot_instance=self)
 
         # === MODULES AVANCÉS (Améliorations optionnelles) ===
         self.ai_model = None

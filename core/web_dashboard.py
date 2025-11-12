@@ -77,7 +77,7 @@ class ModernTradingDashboard:
         self.host = config.get('dashboard', {}).get('host', '127.0.0.1')
         self.auto_open = config.get('dashboard', {}).get('auto_open_browser', True)
 
-        # Créer l'application avec thème moderne
+        # Créer l'application avec thème moderne - VERSION SIMPLIFIÉE
         if HAS_DBC:
             self.app = dash.Dash(
                 __name__,
@@ -86,10 +86,95 @@ class ModernTradingDashboard:
                     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"  # Icônes
                 ],
                 suppress_callback_exceptions=True,
-                meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}]
+                meta_tags=[
+                    {"name": "viewport", "content": "width=device-width, initial-scale=1"},
+                    # Désactiver le cache pour éviter les problèmes de stockage
+                    {"http-equiv": "Cache-Control", "content": "no-cache, no-store, must-revalidate"},
+                    {"http-equiv": "Pragma", "content": "no-cache"},
+                    {"http-equiv": "Expires", "content": "0"}
+                ],
+                # Configuration minimale pour éviter les erreurs
+                update_title=None,
+                prevent_initial_callbacks=True,  # Éviter les callbacks initiaux problématiques
             )
         else:
-            self.app = dash.Dash(__name__, suppress_callback_exceptions=True)
+            self.app = dash.Dash(
+                __name__,
+                suppress_callback_exceptions=True,
+                update_title=None,
+                prevent_initial_callbacks=True,
+            )
+
+        # Template HTML simplifié sans JavaScript complexe
+        self.app.index_string = '''
+        <!DOCTYPE html>
+        <html lang="fr">
+            <head>
+                {%metas%}
+                <title>{%title%}</title>
+                {%favicon%}
+                {%css%}
+                <style>
+                /* Styles pour masquer les erreurs de console */
+                .dash-debug-menu { display: none !important; }
+                </style>
+            </head>
+            <body>
+                <div id="react-entry-point">
+                    <div class="_dash-loading">
+                        Chargement du dashboard...
+                    </div>
+                </div>
+                {%app_entry%}
+                <footer>
+                    {%config%}
+                    {%scripts%}
+                    {%renderer%}
+                </footer>
+                <script>
+                // Supprimer les erreurs de console liées au stockage
+                (function() {
+                    var originalLog = console.log;
+                    var originalError = console.error;
+                    var originalWarn = console.warn;
+
+                    console.log = function() {
+                        var args = Array.prototype.slice.call(arguments);
+                        if (args[0] && typeof args[0] === 'string' &&
+                            (args[0].includes('Tracking Prevention') ||
+                             args[0].includes('localStorage') ||
+                             args[0].includes('sessionStorage'))) {
+                            return; // Supprimer ces messages
+                        }
+                        originalLog.apply(console, args);
+                    };
+
+                    console.error = function() {
+                        var args = Array.prototype.slice.call(arguments);
+                        if (args[0] && typeof args[0] === 'string' &&
+                            (args[0].includes('Tracking Prevention') ||
+                             args[0].includes('localStorage') ||
+                             args[0].includes('sessionStorage'))) {
+                            return; // Supprimer ces messages
+                        }
+                        originalError.apply(console, args);
+                    };
+
+                    console.warn = function() {
+                        var args = Array.prototype.slice.call(arguments);
+                        if (args[0] && typeof args[0] === 'string' &&
+                            (args[0].includes('Tracking Prevention') ||
+                             args[0].includes('localStorage') ||
+                             args[0].includes('sessionStorage'))) {
+                            return; // Supprimer ces messages
+                        }
+                        originalWarn.apply(console, args);
+                    };
+                })();
+                </script>
+            </body>
+        </html>
+        '''
 
         # Layout moderne
         self._create_layout()
@@ -126,7 +211,7 @@ class ModernTradingDashboard:
 
         # Vérifier ML
         if self.bot and hasattr(self.bot, 'ml_model') and self.bot.ml_model:
-            self.features['ml'] = self.bot.ml_model.is_loaded()
+            self.features['ml'] = self.bot.ml_model.is_trained
         else:
             models_path = os.path.join(self.project_root, 'models')
             if os.path.exists(os.path.join(models_path, 'model_advanced_latest.pkl')):
@@ -806,28 +891,96 @@ class ModernTradingDashboard:
 
     def _get_trading_data(self):
         """Récupérer les données de trading"""
-        if self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected:
-            balance = getattr(self.bot, 'current_balance', 10000)
-            profit = getattr(self.bot, 'daily_profit', 0)
-            total_trades = getattr(self.bot, 'total_trades', 0)
-            winning_trades = getattr(self.bot, 'winning_trades', 0)
-            daily_trades = getattr(self.bot, 'daily_trades', 0)
-            positions = getattr(self.bot, 'open_positions', {})
-        elif self.mt5_connector and self.mt5_connector.is_connected:
-            balance = self.mt5_connector.get_balance() or 10000
-            profit = 0
-            total_trades = 0
-            winning_trades = 0
-            daily_trades = 0
-            positions = self.mt5_connector.get_open_positions() or {}
-        else:
-            # Données de démonstration
-            balance = 10000 + (datetime.now().timestamp() % 1000)
-            profit = random.uniform(-100, 200)
-            total_trades = random.randint(0, 50)
-            winning_trades = int(total_trades * random.uniform(0.4, 0.8))
-            daily_trades = random.randint(0, 10)
-            positions = {}
+        try:
+            # Priorité 1: MT5 direct (si connecteur disponible)
+            if self.mt5_connector and self.mt5_connector.is_connected:
+                balance = self.mt5_connector.get_balance() or 10000
+                positions = self.mt5_connector.get_open_positions() or {}
+
+                # Calculer profit journalier depuis l'historique
+                profit = 0
+                total_trades = 0
+                winning_trades = 0
+                daily_trades = 0
+
+                # Récupérer l'historique des trades du jour
+                today = datetime.now().date()
+                try:
+                    deals = self.mt5_connector.get_trade_history_deals(
+                        start_date=datetime(today.year, today.month, today.day)
+                    ) or []
+
+                    for deal in deals:
+                        if deal.get('symbol') == self.config.get('mt5', {}).get('symbol', 'XAUUSD'):
+                            profit += deal.get('profit', 0)
+                            total_trades += 1
+                            if deal.get('profit', 0) > 0:
+                                winning_trades += 1
+
+                    daily_trades = total_trades
+                except Exception as e:
+                    logger.debug(f"Erreur récupération historique MT5: {e}")
+
+                return balance, profit, total_trades, winning_trades, daily_trades, positions
+
+            # Priorité 2: Données du bot (si disponible)
+            elif self.bot and hasattr(self.bot, 'mt5') and self.bot.mt5 and self.bot.mt5.is_connected:
+                balance = getattr(self.bot, 'current_balance', 10000)
+                profit = getattr(self.bot, 'daily_profit', 0)
+                total_trades = getattr(self.bot, 'total_trades', 0)
+                winning_trades = getattr(self.bot, 'winning_trades', 0)
+                daily_trades = getattr(self.bot, 'daily_trades', 0)
+                positions = getattr(self.bot, 'open_positions', {})
+
+                return balance, profit, total_trades, winning_trades, daily_trades, positions
+
+            # Priorité 3: Créer une connexion MT5 temporaire
+            else:
+                try:
+                    from core.mt5_connector import MT5Connector
+                    temp_mt5 = MT5Connector(self.config.get('mt5', {}))
+                    if temp_mt5.connect():
+                        balance = temp_mt5.get_balance() or 10000
+                        positions = temp_mt5.get_open_positions() or {}
+
+                        # Calculer profit journalier
+                        profit = 0
+                        total_trades = 0
+                        winning_trades = 0
+                        daily_trades = 0
+
+                        today = datetime.now().date()
+                        try:
+                            deals = temp_mt5.get_trade_history_deals(
+                                start_date=datetime(today.year, today.month, today.day)
+                            ) or []
+
+                            for deal in deals:
+                                if deal.get('symbol') == self.config.get('mt5', {}).get('symbol', 'XAUUSD'):
+                                    profit += deal.get('profit', 0)
+                                    total_trades += 1
+                                    if deal.get('profit', 0) > 0:
+                                        winning_trades += 1
+
+                            daily_trades = total_trades
+                        except Exception as e:
+                            logger.debug(f"Erreur récupération historique MT5 temporaire: {e}")
+
+                        temp_mt5.disconnect()
+                        return balance, profit, total_trades, winning_trades, daily_trades, positions
+                except Exception as e:
+                    logger.debug(f"Erreur connexion MT5 temporaire: {e}")
+
+        except Exception as e:
+            logger.error(f"Erreur récupération données trading: {e}")
+
+        # Fallback: Données simulées
+        balance = 10000 + (datetime.now().timestamp() % 1000)
+        profit = random.uniform(-100, 200)
+        total_trades = random.randint(0, 50)
+        winning_trades = int(total_trades * random.uniform(0.4, 0.8))
+        daily_trades = random.randint(0, 10)
+        positions = {}
 
         return balance, profit, total_trades, winning_trades, daily_trades, positions
 
@@ -1366,7 +1519,17 @@ class ModernTradingDashboard:
         """Lancer le dashboard"""
         if self.enabled:
             logger.info(f"🚀 Lancement du dashboard sur http://{self.host}:{self.port}")
-            self.app.run_server(host=self.host, port=self.port, debug=False)
+            self.app.run(host=self.host, port=self.port, debug=False)
+        else:
+            logger.warning("Dashboard désactivé dans la configuration")
+
+    def run_in_thread(self):
+        """Lancer le dashboard dans un thread séparé"""
+        if self.enabled:
+            import threading
+            dashboard_thread = threading.Thread(target=self.run, daemon=True)
+            dashboard_thread.start()
+            logger.info(f"🌐 Dashboard lancé dans un thread séparé sur http://{self.host}:{self.port}")
         else:
             logger.warning("Dashboard désactivé dans la configuration")
 
