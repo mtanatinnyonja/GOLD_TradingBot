@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import sys
+import shutil
 from datetime import datetime
 import logging
 import traceback
@@ -141,20 +142,6 @@ def main():
     except Exception:
         existing_sorted = existing
 
-    if not args.dry_run:
-        try:
-            with open(out_path, 'w', encoding='utf-8') as f:
-                json.dump(existing_sorted[-5000:], f, indent=2, default=str, ensure_ascii=False)
-            logger.info(f'Wrote history to {out_path} (total {len(existing_sorted[-5000:])})')
-        except Exception as e:
-            logger.error(f'Failed to write history: {e}')
-            return 4
-    else:
-        logger.info('Dry-run: no file written')
-
-    connector.disconnect()
-    return 0
-
     # Persist raw deals dump for audit/debug (even if empty)
     try:
         os.makedirs('logs', exist_ok=True)
@@ -163,27 +150,86 @@ def main():
         if deals:
             for d in deals:
                 try:
-                    raw_serializable.append({
-                        'ticket': int(d.ticket),
-                        'symbol': d.symbol,
-                        'time': datetime.fromtimestamp(d.time).isoformat() if hasattr(d, 'time') else None,
-                        'type': int(d.type) if hasattr(d, 'type') else None,
-                        'volume': float(d.volume) if hasattr(d, 'volume') else None,
-                        'price': float(d.price) if hasattr(d, 'price') else None,
-                        'profit': float(d.profit) if hasattr(d, 'profit') else None,
-                        'comment': getattr(d, 'comment', None),
-                    })
+                    # d might be a simple dict (from wrapper) or an MT5 object
+                    if isinstance(d, dict):
+                        raw_serializable.append(d)
+                    else:
+                        raw_serializable.append({
+                            'ticket': int(getattr(d, 'ticket', None) or 0),
+                            'symbol': getattr(d, 'symbol', None),
+                            'time': datetime.fromtimestamp(getattr(d, 'time', 0)).isoformat() if getattr(d, 'time', None) else None,
+                            'type': int(getattr(d, 'type', 0)) if getattr(d, 'type', None) else None,
+                            'volume': float(getattr(d, 'volume', 0)) if getattr(d, 'volume', None) else None,
+                            'price': float(getattr(d, 'price', 0)) if getattr(d, 'price', None) else None,
+                            'profit': float(getattr(d, 'profit', 0)) if getattr(d, 'profit', None) else None,
+                            'comment': getattr(d, 'comment', None),
+                        })
                 except Exception:
                     # best-effort: fallback to string repr
                     try:
                         raw_serializable.append(str(d))
                     except Exception:
                         raw_serializable.append({'raw': repr(d)})
+
+        # write raw dump
         with open(raw_dump_path, 'w', encoding='utf-8') as rf:
             json.dump({'fetched_at': datetime.now().isoformat(), 'count': len(raw_serializable), 'deals': raw_serializable}, rf, indent=2, ensure_ascii=False)
         logger.info(f"✅ Raw MT5 deals dump written to: {raw_dump_path}")
     except Exception as e:
         logger.warning(f"⚠️ Impossible d'écrire le dump brut des deals MT5: {e}\n{traceback.format_exc()}")
+
+    # Write history file with backup and meta information
+    if not args.dry_run:
+        try:
+            # Backup existing
+            if os.path.exists(out_path):
+                bak_path = out_path + f".bak.{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                shutil.copy2(out_path, bak_path)
+                logger.info(f"Backup existing history to: {bak_path}")
+
+            # Keep only the last 5000 entries
+            trimmed = existing_sorted[-5000:]
+            with open(out_path, 'w', encoding='utf-8') as f:
+                json.dump(trimmed, f, indent=2, default=str, ensure_ascii=False)
+            logger.info(f'Wrote history to {out_path} (total {len(trimmed)})')
+
+            # write meta diagnostics
+            try:
+                account = None
+                try:
+                    acct = connector.get_account_info_dict() or {}
+                    account = {
+                        'login': acct.get('login'),
+                        'server': acct.get('server'),
+                        'balance': acct.get('balance'),
+                        'equity': acct.get('equity')
+                    }
+                except Exception:
+                    account = None
+
+                meta = {
+                    'written_at': datetime.now().isoformat(),
+                    'mt5_account': account,
+                    'mt5_actual_symbol': getattr(connector, 'symbol', None),
+                    'source_file': out_path,
+                    'entries': len(trimmed)
+                }
+                meta_path = os.path.join('logs', 'trades_history_meta.json')
+                with open(meta_path, 'w', encoding='utf-8') as mf:
+                    json.dump(meta, mf, indent=2, ensure_ascii=False, default=str)
+                logger.info(f"Wrote meta diagnostics to: {meta_path}")
+            except Exception:
+                logger.warning('⚠️ Impossible d'écrire les meta diagnostics')
+
+        except Exception as e:
+            logger.error(f'Failed to write history: {e}')
+            connector.disconnect()
+            return 4
+    else:
+        logger.info('Dry-run: no file written')
+
+    connector.disconnect()
+    return 0
 
 if __name__ == '__main__':
     raise SystemExit(main())
