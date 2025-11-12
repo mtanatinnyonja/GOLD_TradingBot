@@ -24,16 +24,16 @@ def download_mt5_data(symbol='XAUUSD', timeframe=mt5.TIMEFRAME_H1, start_date=No
     Args:
         symbol: Symbole à télécharger (défaut: XAUUSD)
         timeframe: Timeframe MT5 (défaut: H1)
-        start_date: Date de début (défaut: 1er janvier 2024)
+        start_date: Date de début (défaut: 5 ans en arrière)
         output_file: Fichier de sortie CSV (défaut: data/gold_history_YYYYMMDD.csv)
 
     Returns:
         DataFrame avec les données ou None en cas d'erreur
     """
 
-    # Date par défaut: 1er janvier 2024
+    # Date par défaut: 5 ans en arrière (recommandé pour l'entraînement)
     if start_date is None:
-        start_date = datetime(2024, 1, 1)
+        start_date = datetime.now() - timedelta(days=5*365)
 
     # Fichier de sortie par défaut
     if output_file is None:
@@ -150,7 +150,7 @@ def main():
 
     # Paramètres par défaut
     symbol = 'XAUUSD'
-    start_date = datetime(2024, 1, 1)
+    start_date = datetime.now() - timedelta(days=5*365)  # 5 ans par défaut
 
     # Vérifier les arguments
     if len(sys.argv) > 1:
