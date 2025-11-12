@@ -30,6 +30,19 @@ IF EXIST "%VENV_PY%" (
     SET "PY_CMD=python"
 )
 
+REM Prefer goldenv-tf if it exists and provides TensorFlow (so TF mode is available)
+SET "VENV_TF_PY=%ROOT_DIR%goldenv-tf\Scripts\python.exe"
+IF EXIST "%VENV_TF_PY%" (
+    echo [INFO] Virtualenv with TF candidate found: %VENV_TF_PY%
+    "%VENV_TF_PY%" -c "import tensorflow" >nul 2>&1
+    if %errorlevel% EQU 0 (
+        echo [INFO] TensorFlow disponible dans goldenv-tf -> utilisation de ce Python
+        SET "PY_CMD=%VENV_TF_PY%"
+    ) else (
+        echo [INFO] goldenv-tf present mais TensorFlow non disponible dedans
+    )
+)
+
 REM Verification dependances
 echo [Verification] Dependances Python... (using %PY_CMD%)
 "%PY_CMD%" check_deps.py

@@ -78,6 +78,7 @@ pip install -r requirements.txt
 ```
 
 - Pour tester TensorFlow sans toucher au venv de prod, un venv dédié a été fourni : `goldenv-tf` (optionnel). Un petit utilitaire non-invasif est aussi disponible : `tools/check_tensorflow.py`.
+Note: `START_BOT.bat` détecte automatiquement `goldenv-tf` and will use it if TensorFlow is available there — this enables TensorFlow mode without modifying your main `goldenv`.
 
 > **🎯 Le bot s'occupe de tout automatiquement ! Configuration, entraînement IA, et trading.**
 
