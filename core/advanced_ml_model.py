@@ -29,7 +29,9 @@ class AdvancedTradingMLModel:
         self.is_trained = False
         self.model_path = "models/"
         self.training_metrics = {}
-        self.scaler = None  # Scaler principal pour compatibilité
+        # Scaler principal pour normalisation des features
+        from sklearn.preprocessing import StandardScaler
+        self.scaler = StandardScaler()
 
         os.makedirs(self.model_path, exist_ok=True)
 
@@ -68,33 +70,34 @@ class AdvancedTradingMLModel:
 
             logger.info(f"📋 Utilisation de {len(feature_cols)} features")
 
-            # Créer les lag features avec plus de robustesse
+            # Créer les lag features de façon vectorisée pour la performance
             X_list = []
             valid_indices = []
-            
-            for i in range(lookback, len(data) - future_periods):
-                row_features = []
-                has_nan = False
-                
-                for lag in range(lookback, 0, -1):
-                    idx = i - lag
-                    # Si on est en bordure, utiliser la première/dernière valeur (padding)
-                    if idx < 0:
-                        idx = 0
-                    if idx >= len(data):
-                        idx = len(data) - 1
 
-                    row_data = data.iloc[idx]
-                    for col in feature_cols:
-                        val = row_data.get(col, 0)
-                        if pd.isna(val):
-                            # Après ffill/bfill il ne devrait plus y en avoir
-                            val = 0
-                        row_features.append(val)
-                
-                if not has_nan and len(row_features) == len(feature_cols) * lookback:
-                    X_list.append(row_features)
-                    valid_indices.append(i)
+            # Extraire uniquement les colonnes nécessaires en numpy (remplacer NaN par 0)
+            try:
+                data_ff = data[feature_cols].fillna(0)
+                data_values = data_ff.to_numpy()
+            except Exception as e:
+                logger.warning(f"⚠️ Impossible de convertir les features en numpy: {e}")
+                return None, None
+
+            n_rows = len(data_values)
+            n_feats = len(feature_cols)
+
+            # Itérer de façon efficace en prenant des fenêtres contiguës
+            for i in range(lookback, n_rows - future_periods):
+                if i % 5000 == 0 and i > 0:
+                    logger.info(f"   Préparation features: ligne {i}/{n_rows}")
+
+                window = data_values[i - lookback:i, :]
+
+                if window.shape != (lookback, n_feats):
+                    # Skip malformed windows (shouldn't happen after padding)
+                    continue
+
+                X_list.append(window.ravel())
+                valid_indices.append(i)
 
             if len(X_list) == 0:
                 logger.warning("❌ Aucune séquence valide générée")
@@ -189,36 +192,59 @@ class AdvancedTradingMLModel:
         # Créer le modèle ensemble
         logger.info("🎯 Construction du modèle ensemble...")
 
+        # Lire hyperparamètres depuis la config si fournis, sinon valeurs par défaut
+        rf_cfg = self.config.get('rf', {})
+        rf_n_estimators = rf_cfg.get('n_estimators', 100)
+        rf_max_depth = rf_cfg.get('max_depth', 10)
+        rf_min_samples_split = rf_cfg.get('min_samples_split', 5)
+        rf_min_samples_leaf = rf_cfg.get('min_samples_leaf', 2)
+        rf_random_state = rf_cfg.get('random_state', 42)
+        rf_class_weight = rf_cfg.get('class_weight', 'balanced')
+
+        gb_cfg = self.config.get('gb', {})
+        gb_n_estimators = gb_cfg.get('n_estimators', 50)
+        gb_learning_rate = gb_cfg.get('learning_rate', 0.1)
+        gb_max_depth = gb_cfg.get('max_depth', 5)
+        gb_min_samples_split = gb_cfg.get('min_samples_split', 5)
+        gb_random_state = gb_cfg.get('random_state', 42)
+
         models = [
             ('rf', RandomForestClassifier(
-                n_estimators=100,  # Réduit de 200 à 100 pour vitesse
-                max_depth=10,      # Réduit de 15 à 10 pour vitesse
-                min_samples_split=5,
-                min_samples_leaf=2,
-                random_state=42,
+                n_estimators=rf_n_estimators,
+                max_depth=rf_max_depth,
+                min_samples_split=rf_min_samples_split,
+                min_samples_leaf=rf_min_samples_leaf,
+                random_state=rf_random_state,
                 n_jobs=-1,
-                class_weight='balanced'
+                class_weight=rf_class_weight
             )),
             ('gb', GradientBoostingClassifier(
-                n_estimators=50,   # Réduit de 150 à 50 pour vitesse
-                learning_rate=0.1, # Augmenté de 0.05 à 0.1 pour compenser
-                max_depth=5,       # Réduit de 7 à 5 pour vitesse
-                min_samples_split=5,
-                random_state=42
+                n_estimators=gb_n_estimators,
+                learning_rate=gb_learning_rate,
+                max_depth=gb_max_depth,
+                min_samples_split=gb_min_samples_split,
+                random_state=gb_random_state
             ))
         ]
 
         # Ajouter XGBoost si disponible
         try:
             from xgboost import XGBClassifier
+            xgb_cfg = self.config.get('xgb', {})
+            xgb_n_estimators = xgb_cfg.get('n_estimators', 50)
+            xgb_max_depth = xgb_cfg.get('max_depth', 5)
+            xgb_learning_rate = xgb_cfg.get('learning_rate', 0.1)
+            xgb_random_state = xgb_cfg.get('random_state', 42)
+            xgb_scale_pos_weight = xgb_cfg.get('scale_pos_weight', 1)
+
             models.append(('xgb', XGBClassifier(
-                n_estimators=50,   # Réduit de 150 à 50 pour vitesse
-                max_depth=5,       # Réduit de 8 à 5 pour vitesse
-                learning_rate=0.1, # Augmenté de 0.05 à 0.1
-                random_state=42,
+                n_estimators=xgb_n_estimators,
+                max_depth=xgb_max_depth,
+                learning_rate=xgb_learning_rate,
+                random_state=xgb_random_state,
                 n_jobs=-1,
-                scale_pos_weight=1,
-                verbosity=0        # Réduire les logs
+                scale_pos_weight=xgb_scale_pos_weight,
+                verbosity=0
             )))
         except ImportError:
             logger.warning("⚠️ XGBoost non installé")
@@ -322,8 +348,9 @@ class AdvancedTradingMLModel:
             proba = self.ensemble_model.predict_proba(X_scaled)
             ensemble_proba = proba[0]
 
-        # Prédiction finale
-        prediction = 1 if ensemble_proba[1] > ensemble_proba[0] else 0
+        # Prédiction finale (utilise un seuil configurable pour la probabilité positive)
+        decision_threshold = self.config.get('decision_threshold', 0.5)
+        prediction = 1 if ensemble_proba[1] >= decision_threshold else 0
 
         # Confiance basée sur la différence
         confidence = abs(ensemble_proba[1] - ensemble_proba[0])
