@@ -23,11 +23,12 @@ echo [OK] Python detecte
 
 REM Verification dependances
 echo [Verification] Dependances Python...
-python -c "import pandas, numpy, sklearn" 2>nul
+echo [Verification] Dependances Python...
+python -c "import importlib,sys;missing=[m for m in ('pandas','numpy','sklearn') if importlib.util.find_spec(m) is None]; sys.exit(1 if missing else 0)" 2>nul
 if errorlevel 1 (
     echo [ATTENTION] Dependances manquantes
-    echo Installation automatique...
-    pip install -r requirements.txt
+    echo Installation automatique via python -m pip...
+    python -m pip install -r requirements.txt
     if errorlevel 1 (
         echo [ERREUR] Installation echouee
         pause
