@@ -4,202 +4,150 @@
 [![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
 [![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
+"""README placeholder replaced by updated French README"""
+
+# 🤖 GOLD Trading Bot - Intelligence Artificielle
+
+[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
+[![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
+[![Trading](https://img.shields.io/badge/Trading-XAU-gold.svg)](https://metatrader5.com)
+[![Version](https://img.shields.io/badge/Version-2.0%20Unified-brightgreen.svg)](#)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Bot de trading automatisé pour XAUUSD utilisant l'Intelligence Artificielle avancée avec apprentissage continu**
+> Bot de trading automatisé pour XAU (Gold) utilisant de l'IA avancée et un pipeline d'entraînement résilient.
 
 ---
 
-## ✨ Fonctionnalités Principales
+## ✨ Nouveautés importantes
 
-<div align="center">
-
-| 🚀 **IA Ensemble Learning** | ⚡ **Mode Scalping** | 📊 **Dashboard Web** |
-|:---------------------------:|:--------------------:|:---------------------:|
-| Random Forest + Gradient Boosting + XGBoost + LSTM | Trading haute fréquence M5/M15 (jusqu'à 50 trades/jour) | Interface moderne avec monitoring temps réel |
-
-| 🔄 **Apprentissage Continu** | 💾 **Statistiques Persistantes** | 🌐 **Multi-Brokers** |
-|:----------------------------:|:--------------------------------:|:---------------------:|
-| Auto-amélioration en temps réel | Métriques sauvegardées automatiquement | Support XM, IC Markets, FTMO, etc. |
-
-| 📰 **Détection News** | 🛡️ **Gestion Risques** | 📱 **Notifications** |
-|:---------------------:|:-----------------------:|:--------------------:|
-| Arrêt automatique avant événements majeurs | Stop-loss dynamiques et protection | Telegram & interface web |
-
-</div>
+- START_BOT.bat exécute automatiquement `tools/sync_mt5_history.py` pour récupérer et persister l'historique MT5 (canonique) dans `logs/trades_history.json`. Déduplication incluse. Pour désactiver : définissez `SKIP_MT5_SYNC=1`.
+- `goldenv-tf` : venv séparé pour TensorFlow. `START_BOT.bat` détecte `goldenv-tf` et l'utilisera si TF y est installé (permet d'éviter d'installer TF dans le venv de production).
+- Entraînement chunked : `TRAIN_ML.bat` et le réentraînement automatique lancent `tools.train_from_csv` avec `--chunks 5` par défaut. Chaque chunk produit des checkpoints dans `models/` et un rapport `models/chunk_train_report_*.json`.
+- Diagnostics améliorés : synchronisation écrit maintenant des dumps (`logs/mt5_deals_raw_*.json`, `logs/mt5_symbol_list_*.json`, `logs/mt5_selected_symbol.txt`) pour aide au débogage des symboles broker-spécifiques.
 
 ---
 
-## 🏆 Performance Attendue
+## 🚀 Démarrage rapide (Windows)
 
-| Mode | Win Rate | ROI Mensuel | Max Drawdown | Recommandé |
-|------|----------|-------------|--------------|------------|
-| **🕐 Standard H1/H4** | 55-65% | 5-15% | <15% | Débutants |
-| **⚡ Scalping M5/M15** | 60-70% | 8-20% | <10% | Confirmés |
-| **🤖 IA Avancée** | 65-75% | 8-20% | <12% | Experts |
+Prérequis : Python 3.8+, MetaTrader 5 installé et connecté.
 
----
+1) Cloner le dépôt
 
-## 🚀 Démarrage Ultra-Rapide
-
-### 📋 Prérequis
-- ✅ Python 3.8+
-- ✅ MetaTrader 5
-- ✅ Windows 10/11
-
-### ⚡ Installation & Lancement (3 étapes)
-
-```bash
-# 1. Cloner le projet
+```powershell
 git clone https://github.com/mtanatinnyonja/GOLD_TradingBot.git
 cd GOLD_TradingBot
-
-# 2. Installer les dépendances
-pip install -r requirements.txt
-
-# 3. LANCER LE BOT (c'est tout !)
-START_BOT.bat
 ```
 
-Note rapide:
-- Si vous préférez utiliser un environnement virtuel (recommandé) :
+2) (recommandé) créer un environnement virtuel et installer les dépendances
 
 ```powershell
 python -m venv goldenv
-.\goldenv\Scripts\Activate.ps1   # PowerShell
+.\goldenv\Scripts\Activate.ps1
 pip install -r requirements.txt
-.\START_BOT.bat
 ```
 
-- Pour lancer uniquement l'entraînement (sans démarrer le bot) :
+3) Lancer le bot (point d'entrée unique)
+
+```powershell
+START_BOT.bat
+```
+
+- Lancer l'entraînement one-click :
 
 ```powershell
 .\TRAIN_ML.bat
 ```
 
-- Pour tester TensorFlow sans toucher au venv de prod, un venv dédié a été fourni : `goldenv-tf` (optionnel). Un petit utilitaire non-invasif est aussi disponible : `tools/check_tensorflow.py`.
-Note: `START_BOT.bat` détecte automatiquement `goldenv-tf` and will use it if TensorFlow is available there — this enables TensorFlow mode without modifying your main `goldenv`.
+- Vérifier TensorFlow (non invasif) :
 
-> **🎯 Le bot s'occupe de tout automatiquement ! Configuration, entraînement IA, et trading.**
+```powershell
+python tools/check_tensorflow.py
+```
+
+> Remarque : `goldenv-tf` est fourni pour isoler TensorFlow du venv principal. Le launcher l'utilisera automatiquement si TF est détecté.
 
 ---
 
-## 📁 Structure du Projet
+## 📦 Entraînement (avancé)
+
+- Entraînement simple depuis CSV :
+
+```powershell
+python -m tools.train_from_csv data\gold_history_latest.csv
+```
+
+- Entraînement chunked (recommandé pour grands fichiers) :
+
+```powershell
+python -m tools.train_from_csv data\gold_history_latest.csv --chunks 5
+```
+
+- `TRAIN_ML.bat` exécute le mode chunked par défaut (`--chunks 5`). Un rapport est créé sous `models/chunk_train_report_YYYYMMDD_HHMMSS.json`.
+
+---
+
+## 📁 Structure simplifiée
 
 ```
 GOLD_TradingBot/
-├── 📄 gold_bot.py              # 🏠 Bot principal
-├── ⚙️  config.yaml              # Configuration centralisée
-├── 📦 requirements.txt         # Dépendances Python
-├── 🚀 START_BOT.bat           # Point d'entrée unique
-├── 📚 docs/                    # 📖 Documentation complète
-│   ├── 🏠 Home.md             # Index central
-│   ├── 📋 Installation-Guide.md
-│   ├── ⚡ Quick-Start-Guide.md
-│   ├── 🧠 ML-Engine.md
-│   └── 🛡️  Risk-Management.md
-├── 🧠 core/                    # Modules essentiels
-├── 📈 strategies/              # Stratégies avancées
-├── 🛠️  tools/                   # Utilitaires & outils
-├── 🤖 models/                  # Modèles entraînés
-├── 💾 data/                    # Données historiques
-└── 📝 logs/                    # Logs du système
+├── START_BOT.bat            # point d'entrée Windows
+├── TRAIN_ML.bat             # one-click training (chunked)
+├── config.yaml              # configuration centrale
+├── gold_bot.py              # bot principal
+├── tools/                   # utilitaires (sync, training, checks)
+├── core/                    # modules principaux (mt5, indicators, models)
+├── models/                  # modèles et checkpoints
+├── data/                    # données CSV
+└── logs/                    # fichiers de logs et dumps diagnostics
 ```
 
 ---
 
 ## 📚 Documentation
 
-### 🎯 **[Documentation Complète](docs/Home.md)** - Tous les guides détaillés
+Consultez `docs/` pour les guides :
 
-#### 📋 Guides Essentiels
-- **[📋 Installation Détaillée](docs/Installation-Guide.md)** - Setup complet étape par étape
-- **[⚡ Démarrage Rapide](docs/Quick-Start-Guide.md)** - Premiers pas en 5 minutes
-- **[🧠 Moteur IA](docs/ML-Engine.md)** - Fonctionnement technique détaillé
-- **[🛡️ Gestion Risques](docs/Risk-Management.md)** - Stratégies de protection avancées
-
-#### 🔧 Guides Spécialisés
-- **[📊 Dashboard Web](docs/DASHBOARD_GUIDE.md)** - Interface utilisateur complète
-- **[📱 Configuration Telegram](docs/TELEGRAM_SETUP.md)** - Notifications temps réel
-- **[🌐 Déploiement Serveur](docs/DEPLOYMENT_GUIDE.md)** - Trading 24/7 automatisé
-- **[🔄 Apprentissage Online](docs/ONLINE_LEARNING_GUIDE.md)** - IA auto-améliorante
+- `docs/SYNC_MT5_HISTORY.md` — synchronisation MT5 et automation
+- `docs/CHUNK_TRAINING.md` — explication du mode chunked et rapport
+- `docs/Quick-Start-Guide.md`, `docs/ML-Engine.md`, etc.
 
 ---
 
-## ⚙️ Configuration Rapide
+## ⚙️ Configuration rapide
 
-Éditez simplement `config.yaml` :
+Éditez `config.yaml` pour régler le mode et l'IA :
 
 ```yaml
+advanced_ai:
+  enabled: true   # active l'IA LSTM (nécessite TensorFlow)
+
 trading:
-  mode: "demo"              # "demo" pour tester, "real" pour trading réel
-  capital_profile: "micro"  # "micro", "small", "medium", "large", "scalping"
-
-# 💰 Profils de capital :
-# • micro: 10-100$    • small: 100-500$    • medium: 500-2000$
-# • large: 2000$+     • scalping: tous capitaux (trading haute fréquence)
+  mode: "demo"   # 'demo' ou 'live'
+  capital_profile: "medium"
 ```
 
 ---
 
-## 🛠️ Scripts Utiles
+## 🔧 Outils & maintenance
 
-```bash
-# 🎯 Entraînement rapide (5-10 min)
-python tools/train_from_csv.py
+- `tools/sync_mt5_history.py` : synchronisation MT5 (intégrée au démarrage)
+- `tools/train_from_csv.py` : pipeline d'entraînement (supporte --chunks)
+- `tools/check_tensorflow.py` : vérification non invasive de TF
 
-# 🧠 Entraînement complet (30 min)
-python tools/master_training.py
-
-# One-click training (Windows)
-.\TRAIN_ML.bat
-
-# 📊 Lancement dashboard seul
-python core/web_dashboard.py
-
-# 📈 Backtesting avancé
-python tools/backtester_advanced.py
-```
+Optionnel : ajouter `tools/clean_trades_history.py` pour lister/purger les entrées suspectes (peut être ajouté sur demande).
 
 ---
 
-## ⚠️ Sécurité & Avertissement
+## ⚠️ Avertissement
 
-<div align="center">
-
-### 🚨 **Le trading comporte des risques importants**
-
-</div>
-
-- ✅ **Testez TOUJOURS en mode DEMO d'abord**
-- ✅ **Ne risquez que ce que vous pouvez perdre**
-- ✅ **Les performances passées ne garantissent pas les résultats futurs**
-- ✅ **Utilisez ce bot à vos propres risques**
+Le trading comporte des risques. Testez d'abord en `demo` et n'utilisez ce bot en `live` que si vous comprenez les risques.
 
 ---
 
-## 💬 Support & Communauté
+## 🧾 Licence
 
-- 🐛 **[Issues GitHub](https://github.com/mtanatinnyonja/GOLD_TradingBot/issues)** - Signaler un bug
-- 💬 **[Discussions](https://github.com/mtanatinnyonja/GOLD_TradingBot/discussions)** - Questions & support
-- 📧 **Email** : Support via Issues GitHub
+Distribué sous licence MIT — voir `LICENSE`.
 
 ---
 
-## 📄 Licence
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-**Distribué sous licence MIT - Libre d'utilisation et modification**
-
----
-
-<div align="center">
-
-### ⭐ **Si ce projet vous aide, n'hésitez pas à donner une étoile !**
-
-**Développé avec ❤️ par [@mtanatinnyonja](https://github.com/mtanatinnyonja)**
-
-*Intelligence Artificielle au service du trading algorithmique*
-
-</div>
+Si tu veux que je précise des sections (deploy, force_symbol, pruning), dis‑moi et je l'ajoute puis je push.
