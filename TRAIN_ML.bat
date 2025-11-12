@@ -1,4 +1,55 @@
 @echo off
+chcp 65001 >nul
+title GOLD Trading Bot - TRAIN ML
+
+echo.
+echo ======================================================================
+echo   GOLD TRADING BOT - TRAIN ML (one-click)
+echo ======================================================================
+echo.
+
+REM Prefer venv python
+SET "ROOT_DIR=%~dp0"
+SET "VENV_PY=%ROOT_DIR%goldenv\Scripts\python.exe"
+IF EXIST "%VENV_PY%" (
+    SET "PY_CMD=%VENV_PY%"
+) ELSE (
+    SET "PY_CMD=python"
+)
+
+echo Using python: %PY_CMD%
+
+REM Basic dependency check
+"%PY_CMD%" check_deps.py
+if %errorlevel% neq 0 (
+    echo [ERROR] Dependances manquantes. Lancez START_BOT.bat ou installez requirements.txt
+    pause
+    exit /b 1
+)
+
+echo.
+echo ======================================================================
+echo   Pipeline de training - options:
+echo     1) download_mt5_data.py : telecharger les donnees MT5 (optionnel)
+echo     2) train_from_csv.py      : entrainer depuis CSV (rapide)
+echo     3) master_training.py --full : pipeline complet (recommandé)
+echo ======================================================================
+echo.
+
+REM Entrainer via pipeline complet
+echo [TRAIN] Lancement du pipeline complet (master_training.py --full)
+"%PY_CMD%" tools\master_training.py --full data\gold_history_latest.csv
+
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Training echoue avec le code %ERRORLEVEL%
+    pause
+    exit /b %ERRORLEVEL%
+)
+
+echo [OK] Training termine
+echo.
+pause
+@echo off
 REM TRAIN_ML.bat - Lance l'entraînement ML avec le CSV data\gold_trading_data_main.csv
 
 SETLOCAL ENABLEDELAYEDEXPANSION
