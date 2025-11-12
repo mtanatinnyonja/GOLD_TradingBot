@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Check if MetaTrader5 is installed"""
+"""Compatibility wrapper (kept at repo root for backward compatibility).
 
-try:
-    import MetaTrader5
-    print("MetaTrader5 found")
-except ImportError:
-    print("MetaTrader5 not found")
-    exit(1)
+This script forwards to `tools/check_mt5.py` which is the canonical location.
+"""
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.dirname(__file__))
+TOOLS_CHECK = os.path.join(ROOT, 'tools', 'check_mt5.py')
+
+if os.path.exists(TOOLS_CHECK):
+    sys.exit(os.system(f'"{sys.executable}" "{TOOLS_CHECK}"'))
+else:
+    print('tools/check_mt5.py not found - please use tools/check_mt5.py')
+    sys.exit(1)

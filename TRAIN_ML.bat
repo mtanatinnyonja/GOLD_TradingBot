@@ -20,7 +20,7 @@ IF EXIST "%VENV_PY%" (
 echo Using python: %PY_CMD%
 
 REM Basic dependency check
-"%PY_CMD%" check_deps.py
+"%PY_CMD%" tools\check_deps.py
 if %errorlevel% neq 0 (
     echo [ERROR] Dependances manquantes. Lancez START_BOT.bat ou installez requirements.txt
     pause
@@ -94,7 +94,7 @@ chcp 65001 >nul
 
 REM Create a temporary PowerShell script to run the training (avoids quoting issues)
 REM Run training using venv python and capture output to log file (no temporary PS script)
-"%VENV_PY%" -u -m tools.train_from_csv "%CSV_PATH%" > "%LOG_FILE%" 2>&1
+"%VENV_PY%" -u -m tools.train_from_csv "%CSV_PATH%" --chunks 5 > "%LOG_FILE%" 2>&1
 SET RET=%ERRORLEVEL%
 
 IF %RET% NEQ 0 (

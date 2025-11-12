@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Simple dependency checker for GOLD Trading Bot"""
+"""Compatibility wrapper (kept at repo root for backward compatibility).
 
-import importlib.util
+This script forwards to `tools/check_deps.py` which is the canonical location.
+"""
+import os
 import sys
 
-required_modules = ['pandas', 'numpy', 'sklearn']
+ROOT = os.path.abspath(os.path.dirname(__file__))
+TOOLS_CHECK = os.path.join(ROOT, 'tools', 'check_deps.py')
 
-missing = []
-for module in required_modules:
-    if importlib.util.find_spec(module) is None:
-        missing.append(module)
-
-if missing:
-    print(f"Missing modules: {', '.join(missing)}")
-    sys.exit(1)
+if os.path.exists(TOOLS_CHECK):
+    # delegate to the tools script
+    sys.exit(os.system(f'"{sys.executable}" "{TOOLS_CHECK}"'))
 else:
-    print("All required modules found")
-    sys.exit(0)
+    print('tools/check_deps.py not found - please use tools/check_deps.py')
+    sys.exit(1)

@@ -45,7 +45,7 @@ IF EXIST "%VENV_TF_PY%" (
 
 REM Verification dependances
 echo [Verification] Dependances Python... (using %PY_CMD%)
-"%PY_CMD%" check_deps.py
+"%PY_CMD%" tools\check_deps.py
 if %errorlevel% neq 0 goto install_deps
 goto deps_ok
 
@@ -68,7 +68,7 @@ if %errorlevel% neq 0 (
 echo [OK] Dependances de base OK
 
 REM Verification MetaTrader5
-"%PY_CMD%" check_mt5.py
+"%PY_CMD%" tools\check_mt5.py
 if %errorlevel% neq 0 (
     echo [ATTENTION] MetaTrader5 non installe
     echo Installation de MetaTrader5...
