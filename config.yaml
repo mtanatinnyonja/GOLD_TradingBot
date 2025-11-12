@@ -131,6 +131,7 @@ logging:
   log_to_file: true
 model:
   lookback_candles: 20
+  decision_threshold: 0.16
   min_confidence: 0.01
   retrain_every_days: 14
   type: random_forest
@@ -142,6 +143,9 @@ mt5:
   password: ''
   server: ''
   symbol: XAUUSD
+  # Optionnel: forcer l'utilisation d'un symbole précis (utile si votre broker utilise un suffixe/prefixe exotique)
+  # Exemple Exness: XAUUSm
+  force_symbol: ''
 news:
   countries:
   - USD
