@@ -218,7 +218,12 @@ def main():
         # Mode ligne de commande
         mode = sys.argv[1]
         csv_file = sys.argv[2] if len(sys.argv) > 2 else "data/gold.csv"
-
+        
+        # Convertir chemin relatif en absolu par rapport à la racine du projet
+        if not os.path.isabs(csv_file):
+            project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            csv_file = os.path.join(project_root, csv_file)
+        
         if mode == "--create-sample":
             create_sample_csv()
         elif mode == "--train":
@@ -243,6 +248,11 @@ def main():
 
             elif choice == "2":
                 csv_file = input("\nChemin du fichier CSV: ").strip()
+                
+                # Convertir chemin relatif en absolu
+                if not os.path.isabs(csv_file):
+                    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    csv_file = os.path.join(project_root, csv_file)
 
                 if os.path.exists(csv_file):
                     pipeline = TrainingPipeline()
@@ -252,6 +262,11 @@ def main():
 
             elif choice == "3":
                 csv_file = input("\nChemin du fichier CSV: ").strip()
+                
+                # Convertir chemin relatif en absolu
+                if not os.path.isabs(csv_file):
+                    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    csv_file = os.path.join(project_root, csv_file)
 
                 if os.path.exists(csv_file):
                     master = MasterTrainingPipeline()

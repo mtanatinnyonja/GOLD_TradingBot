@@ -38,6 +38,7 @@ echo.
 
 REM Entrainer via pipeline complet
 echo [TRAIN] Lancement du pipeline complet (master_training.py --full)
+cd /d "%ROOT_DIR%"
 "%PY_CMD%" tools\master_training.py --full data\gold_history_latest.csv
 
 if %ERRORLEVEL% NEQ 0 (
