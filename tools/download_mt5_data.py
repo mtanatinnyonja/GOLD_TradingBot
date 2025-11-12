@@ -26,8 +26,7 @@ def detect_gold_symbol():
         'XAUUSD',     # Standard (IC Markets, FTMO, etc.)
         'XAUUSD.a',   # XM suffix
         'XAUUSD.',    # Certains brokers
-        'XAUUSM',     # Variante courante (majuscules)
-        'XAUUSm',     # Variante Exness / broker avec suffixe 'm'
+        'XAUUSDm',     # Variante Exness / broker avec suffixe 'm'
         'XAUUSDM',    # XM variante (XAUUSD Micro)
         'GOLD',       # Alias commun
         'GOLD.',      # Avec point
@@ -152,6 +151,16 @@ def download_mt5_data(symbol=None, timeframe=mt5.TIMEFRAME_H1, start_date=None, 
         logger.info(f"💾 Sauvegarde dans: {output_file}")
         df.to_csv(output_file, index=False)
         logger.info("✅ Fichier sauvegardé avec succès!")
+        
+        # Créer/Mettre à jour le lien gold_history_latest.csv
+        latest_file = os.path.join(os.path.dirname(output_file), 'gold_history_latest.csv')
+        try:
+            # Sur Windows, on copie au lieu de créer un lien symbolique
+            import shutil
+            shutil.copy2(output_file, latest_file)
+            logger.info(f"✅ Lien mis à jour: {latest_file}")
+        except Exception as e:
+            logger.warning(f"⚠️ Impossible de créer le lien latest: {e}")
         logger.info("")
 
         # Afficher un aperçu
