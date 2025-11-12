@@ -81,6 +81,10 @@ class GoldTradingBot:
         self.ml_model = AdvancedTradingMLModel(self.config['model'])
         logger.info("✅ Modèle ML chargé (vos entraînements)")
 
+    # Cache pour éviter recalculs inutiles d'indicateurs entre bougies
+    self._last_candle_timestamp = None
+    self._cached_indicators_df = None
+
         # News detector
         if self.config['news']['enabled']:
             self.news_detector = EconomicNewsDetector(self.config['news'])
@@ -665,10 +669,31 @@ class GoldTradingBot:
         try:
             lookback = self.config['model']['lookback_candles']
             # Récupérer plus de données pour compenser la perte après indicateurs
-            count_needed = lookback + 250  # Beaucoup plus de marge
-            
+            # Optimisation: vérifier si la dernière bougie a changé (éviter recalculs)
+            timeframe = self.config['strategy']['timeframe']
+            # If timeframe is H1 or larger, we can cheaply check last candle
+            try:
+                recent = self.mt5.get_candles(timeframe=timeframe, count=2)
+            except Exception as e:
+                recent = None
+
+            last_ts = None
+            if recent is not None and len(recent) > 0:
+                try:
+                    last_ts = pd.to_datetime(recent['timestamp'].iloc[-1])
+                except Exception:
+                    last_ts = None
+
+            # If last timestamp equals cached one, skip heavy recalculation
+            if last_ts is not None and self._last_candle_timestamp is not None and last_ts == self._last_candle_timestamp:
+                logger.debug("ℹ️ Pas de nouvelle bougie depuis la dernière analyse -> réutilisation du cache")
+                # We still want to return None to avoid trading intra-candle repeatedly
+                return None
+
+            # Otherwise fetch the full block needed
+            count_needed = lookback + 250  # marge
             df = self.mt5.get_candles(
-                timeframe=self.config['strategy']['timeframe'],
+                timeframe=timeframe,
                 count=count_needed
             )
 
@@ -678,6 +703,13 @@ class GoldTradingBot:
 
             # Ajouter indicateurs
             df_with_indicators = self.indicators.add_all_indicators(df)
+            # Mettre à jour le cache du dernier timestamp
+            try:
+                if df_with_indicators is not None and 'timestamp' in df_with_indicators.columns:
+                    self._last_candle_timestamp = pd.to_datetime(df_with_indicators['timestamp'].iloc[-1])
+                    self._cached_indicators_df = df_with_indicators.copy()
+            except Exception:
+                pass
             if df_with_indicators is None or len(df_with_indicators) < lookback + 10:
                 logger.warning(f"❌ Pas assez de données après indicateurs: {len(df_with_indicators) if df_with_indicators is not None else 0} / {lookback + 10}")
                 return None
