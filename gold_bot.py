@@ -67,6 +67,7 @@ class GoldTradingBot:
 
     def __init__(self, config_file='config.yaml'):
         # Charger configuration
+        self.pid_file = 'bot.pid'
         with open(config_file, 'r', encoding='utf-8') as f:
             self.config = yaml.safe_load(f)
 
@@ -147,7 +148,13 @@ class GoldTradingBot:
         self.retrain_thread = None
         self.is_retraining = False
         self.trades_since_retrain = 0
-        
+        # Startup retrain / validation policy
+        self.startup_force_retrain = self.config.get('auto_retraining', {}).get('force_retrain_on_start', True)
+        self.max_model_age_hours = self.config.get('auto_retraining', {}).get('max_model_age_hours', 24)
+        self.require_validation_auc = self.config.get('auto_retraining', {}).get('require_validation_auc', 0.55)
+        self.warmup_paper_trading = self.config.get('auto_retraining', {}).get('warmup_paper_trading', True)
+        self.paper_trading = False
+
         # Téléchargement automatique de données
         self.auto_download_enabled = self.config.get('auto_retraining', {}).get('auto_download_data', True)
         self.download_interval_hours = self.config.get('auto_retraining', {}).get('download_interval_hours', 12)
@@ -381,6 +388,108 @@ class GoldTradingBot:
                 self.ai_model = None
 
         return True
+
+    def _get_latest_model_age_hours(self):
+        """Return the age in hours of the newest model file or None"""
+        try:
+            model_dir = 'models'
+            if not os.path.exists(model_dir):
+                return None
+            files = [f for f in os.listdir(model_dir) if f.startswith('model_advanced_') and f.endswith('.pkl') and 'latest' not in f]
+            if not files:
+                # fallback to last_retrain.txt
+                last_file = os.path.join(model_dir, 'last_retrain.txt')
+                if os.path.exists(last_file):
+                    ts = open(last_file, 'r').read().strip()
+                    dt = datetime.fromisoformat(ts)
+                    return (datetime.now() - dt).total_seconds() / 3600.0
+                return None
+            latest = max(files, key=lambda x: os.path.getctime(os.path.join(model_dir, x)))
+            ts = os.path.getctime(os.path.join(model_dir, latest))
+            age_hours = (datetime.now().timestamp() - ts) / 3600.0
+            return age_hours
+        except Exception:
+            return None
+
+    def _evaluate_loaded_ensemble(self, csv_path=None, test_size=0.2):
+        """Quick internal evaluation of the currently loaded ensemble.
+
+        Returns dict {auc, best_f1, best_threshold}
+        """
+        try:
+            # lazy imports to avoid top-level overhead
+            from tools.train_from_csv import CSVDataImporter
+            from core.technical_indicators import TechnicalIndicators
+            from sklearn.metrics import roc_auc_score
+
+            cfg_path = 'config.yaml'
+            # load config for importer
+            importer = CSVDataImporter(self.config)
+            csv_path = csv_path or os.path.join('data', 'gold_trading_data_main.csv')
+            df = importer.import_csv(csv_path)
+            if df is None:
+                return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
+
+            indicators = TechnicalIndicators(self.config.get('indicators', {}))
+            df_ind = indicators.add_all_indicators(df)
+            if df_ind is None:
+                return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
+
+            # prepare features
+            X, y = self.ml_model.prepare_features(df_ind)
+            if X is None:
+                return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
+
+            # split chronologically
+            n = len(X)
+            split = int(n * (1 - test_size))
+            X_test = X[split:]
+            y_test = y[split:]
+
+            # ensure models loaded
+            self.ml_model.load_all_models()
+            if not self.ml_model.models:
+                return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
+
+            # compute per-model probas using their scalers
+            import numpy as np
+            all_probas = []
+            for name, model in self.ml_model.models.items():
+                scaler = self.ml_model.scalers.get(name)
+                try:
+                    Xt = scaler.transform(X_test) if scaler is not None else self.ml_model.scaler.transform(X_test)
+                except Exception:
+                    # fallback to raw
+                    Xt = X_test
+                if hasattr(model, 'predict_proba'):
+                    p = model.predict_proba(Xt)[:, 1]
+                else:
+                    p = model.predict(Xt)
+                all_probas.append(p)
+
+            if not all_probas:
+                return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
+
+            mean_proba = np.mean(np.vstack(all_probas), axis=0)
+            try:
+                auc = float(roc_auc_score(y_test, mean_proba))
+            except Exception:
+                auc = 0.0
+
+            # threshold sweep for best F1
+            from sklearn.metrics import precision_recall_fscore_support
+            best = {'f1': -1, 'th': 0.5}
+            for th in np.linspace(0.01, 0.99, 99):
+                preds = (mean_proba >= th).astype(int)
+                p, r, f1, _ = precision_recall_fscore_support(y_test, preds, average='binary', zero_division=0)
+                if f1 > best['f1']:
+                    best = {'f1': f1, 'th': th, 'p': p, 'r': r}
+
+            return {'auc': auc, 'best_f1': best['f1'], 'best_threshold': best['th']}
+
+        except Exception as e:
+            logger.warning(f"⚠️ Évaluation interne échouée: {e}")
+            return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
 
     def can_trade(self):
         """Vérifier si on peut trader"""
@@ -1126,19 +1235,93 @@ class GoldTradingBot:
                         history = []
             else:
                 history = []
-            
-            # Ajouter le nouveau trade
-            history.append(trade_info)
-            
+            # --- Premièrement: synchroniser depuis MT5 l'historique officiel (si connecté) ---
+            try:
+                if hasattr(self, 'mt5') and self.mt5 and getattr(self.mt5, 'is_connected', False):
+                    # Détecter la dernière timestamp présente
+                    last_time = None
+                    for h in history:
+                        t = h.get('timestamp') or h.get('time')
+                        if t:
+                            try:
+                                dt = datetime.fromisoformat(t)
+                                if last_time is None or dt > last_time:
+                                    last_time = dt
+                            except Exception:
+                                continue
+
+                    # Demander les deals récents depuis MT5 (depuis last_time - 1min pour sécurité)
+                    start_date = None
+                    if last_time:
+                        start_date = last_time - timedelta(minutes=1)
+
+                    mt5_deals = self.mt5.get_trade_history_deals(start_date=start_date, end_date=None) if self.mt5 else []
+
+                    # Dédupliquer et ajouter
+                    existing_ids = set()
+                    for h in history:
+                        for key in ('mt5_id', 'deal', 'order', 'position_id', 'ticket'):
+                            if key in h and h[key] is not None:
+                                existing_ids.add(str(h[key]))
+
+                    added = 0
+                    for d in mt5_deals:
+                        mid = d.get('mt5_id') or d.get('deal') or d.get('order') or d.get('position_id')
+                        if mid is None:
+                            # fallback: use time+symbol+price
+                            mid = f"{d.get('time')}-{d.get('symbol')}-{d.get('price')}"
+                        if str(mid) in existing_ids:
+                            continue
+                        # Map deal keys to the trade_info schema partially
+                        entry = {
+                            'mt5_id': mid,
+                            'timestamp': d.get('time') or d.get('timestamp'),
+                            'symbol': d.get('symbol'),
+                            'volume': d.get('volume'),
+                            'price': d.get('price'),
+                            'profit': d.get('profit'),
+                            'comment': d.get('comment')
+                        }
+                        history.append(entry)
+                        existing_ids.add(str(mid))
+                        added += 1
+
+                    if added > 0:
+                        logger.info(f"🔁 {added} deals MT5 synchronisés dans l'historique local")
+            except Exception as e:
+                logger.debug(f"⚠️ Impossible de synchroniser historique MT5: {e}")
+
+            # --- Ensuite: ajouter la ligne fournie (fallback runtime info) en évitant doublons évidents ---
+            try:
+                # If trade_info already contains an mt5 id that we already stored, skip appending
+                incoming_id = trade_info.get('mt5_id') or trade_info.get('deal') or trade_info.get('order') or trade_info.get('ticket')
+                if incoming_id is None:
+                    # try using timestamp+symbol+price as a cheap fingerprint
+                    fingerprint = f"{trade_info.get('timestamp')}-{trade_info.get('symbol')}-{trade_info.get('entry_price', trade_info.get('price'))}"
+                    exists = any((str(fingerprint) == str(h.get('fingerprint')) or (h.get('timestamp') == trade_info.get('timestamp') and h.get('symbol') == trade_info.get('symbol'))) for h in history)
+                else:
+                    exists = any(str(incoming_id) == str(h.get('mt5_id') or h.get('deal') or h.get('order') or h.get('position_id') or h.get('ticket')) for h in history)
+
+                if not exists:
+                    # attach a lightweight fingerprint to help future dedup
+                    try:
+                        trade_info['fingerprint'] = trade_info.get('fingerprint') or f"{trade_info.get('timestamp')}-{trade_info.get('symbol')}-{trade_info.get('entry_price', trade_info.get('price'))}"
+                    except Exception:
+                        pass
+                    history.append(trade_info)
+
+            except Exception as e:
+                logger.debug(f"⚠️ Erreur lors de l'ajout du trade runtime: {e}")
+
             # Garder seulement les 1000 derniers trades pour éviter un fichier trop gros
             if len(history) > 1000:
                 history = history[-1000:]
-            
+
             # Sauvegarder
             with open(history_file, 'w', encoding='utf-8') as f:
                 json.dump(history, f, indent=2, default=str)
-            
-            logger.debug(f"💾 Trade sauvegardé dans l'historique: {trade_info.get('direction', 'N/A')} {trade_info.get('profit', 0):+.2f} USD")
+
+            logger.debug(f"💾 Historique trades mis à jour (total: {len(history)})")
             
         except Exception as e:
             logger.error(f"❌ Erreur sauvegarde historique trade: {e}")
@@ -1169,6 +1352,81 @@ class GoldTradingBot:
 
         if not self.load_or_train_model():
             return False
+
+        # === STARTUP GUARD: vérification rapide des modèles et réentraînement si nécessaire ===
+        try:
+            # Configurable thresholds (fallbacks applied)
+            max_age_days = self.config.get('model', {}).get('retrain_every_days', 14)
+            max_age_hours = max_age_days * 24
+            min_startup_auc = self.config.get('auto_retraining', {}).get('min_startup_auc', 0.55)
+            min_startup_f1 = self.config.get('auto_retraining', {}).get('min_startup_f1', 0.35)
+
+            model_age = self._get_latest_model_age_hours()
+            if model_age is None:
+                logger.info("ℹ️  Aucune information d'âge modèle disponible (forçant évaluation)")
+            else:
+                logger.info(f"ℹ️  Âge du dernier modèle: {model_age:.1f}h (seuil: {max_age_hours}h)")
+
+            # Quick internal evaluation of loaded ensemble
+            eval_res = self._evaluate_loaded_ensemble()
+            logger.info(f"🔎 Évaluation rapide: AUC={eval_res.get('auc',0):.3f} | BestF1={eval_res.get('best_f1',0):.3f} @th={eval_res.get('best_threshold',0.5):.2f}")
+
+            needs_retrain = False
+            # Age-based retrain
+            if model_age is None or model_age >= max_age_hours:
+                logger.warning("⚠️ Modèle trop ancien ou âge inconnu -> réentraînement conseillé")
+                needs_retrain = True
+
+            # Performance-based retrain
+            if eval_res.get('auc', 0.0) < min_startup_auc or eval_res.get('best_f1', 0.0) < min_startup_f1:
+                logger.warning("⚠️ Performances ML insuffisantes au démarrage -> réentraînement conseillé")
+                needs_retrain = True
+
+            if needs_retrain and self.auto_retrain_enabled:
+                logger.info("🔄 Démarrage réentraînement initial (startup) - le bot restera en mode paper/demo jusqu'à validation")
+                # démarrer le réentraînement en arrière-plan et attendre qu'il termine (sécurité au démarrage)
+                self.start_background_retraining()
+
+                # attendre la fin (avec timeout raisonnable)
+                wait_secs = 0
+                timeout = self.config.get('auto_retraining', {}).get('startup_retrain_timeout_sec', 1800)
+                while self.is_retraining and wait_secs < timeout:
+                    time.sleep(5)
+                    wait_secs += 5
+
+                if self.is_retraining:
+                    logger.error("❌ Timeout réentraînement startup - rester en mode demo pour sécurité")
+                    # force demo mode for safety
+                    self._startup_forced_demo = True
+                else:
+                    # recharger modèle et ré-évaluer
+                    if self.ml_model.load_model():
+                        logger.info("🔄 Modèle rechargé après réentraînement")
+                        eval_res = self._evaluate_loaded_ensemble()
+                        logger.info(f"🔎 Nouvelle évaluation: AUC={eval_res.get('auc',0):.3f} | BestF1={eval_res.get('best_f1',0):.3f}")
+                        if eval_res.get('auc', 0.0) < min_startup_auc or eval_res.get('best_f1', 0.0) < min_startup_f1:
+                            logger.warning("⚠️ Même après réentraînement, performances insuffisantes - maintien en demo")
+                            self._startup_forced_demo = True
+                        else:
+                            self._startup_forced_demo = False
+                    else:
+                        logger.error("❌ Impossible de recharger le modèle après réentraînement -> rester en demo")
+                        self._startup_forced_demo = True
+
+            else:
+                # Pas de réentraînement requis
+                self._startup_forced_demo = False
+
+            # Si en mode live mais validation échoue, forcer demo/paper pour sécurité
+            if self.config.get('trading', {}).get('mode', 'demo') == 'live' and getattr(self, '_startup_forced_demo', False):
+                logger.warning("🔒 Mode LIVE détecté mais validation startup échouée -> switch to DEMO for safety")
+                self.config['trading']['mode'] = 'demo'
+
+            if getattr(self, '_startup_forced_demo', False):
+                logger.info("🟡 BOT STARTUP: en mode PAPER/DEMO jusqu'à validation manuelle ou automatique")
+
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur lors du contrôle startup guard: {e}")
 
         if self.market_intel:
             self.market_intel.print_market_analysis()
@@ -1204,6 +1462,15 @@ class GoldTradingBot:
         last_market_analysis_time = None
         last_heartbeat_time = None  # Pour indicateur de vie
         last_daily_reset = datetime.now().date()  # 🔄 AJOUT: Pour reset journalier
+
+        # Créer le fichier PID
+        try:
+            with open(self.pid_file, 'w') as f:
+                f.write(str(os.getpid()))
+            logger.info(f"🔑 Fichier PID créé: {self.pid_file} (PID: {os.getpid()})")
+        except Exception as e:
+            logger.error(f"❌ Impossible de créer le fichier PID: {e}")
+            return False # Ne pas démarrer si on ne peut pas créer le PID
 
         # Afficher l'intervalle initial
         initial_interval = self._get_adaptive_interval()
@@ -1351,6 +1618,14 @@ class GoldTradingBot:
 
         if self.mt5:
             self.mt5.disconnect()
+
+        # Supprimer le fichier PID
+        try:
+            if os.path.exists(self.pid_file):
+                os.remove(self.pid_file)
+                logger.info("🔑 Fichier PID supprimé")
+        except Exception as e:
+            logger.error(f"❌ Erreur suppression fichier PID: {e}")
 
         logger.info("👋 Bot arrêté\n")
 

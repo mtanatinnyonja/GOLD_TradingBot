@@ -435,6 +435,73 @@ class MT5Connector:
             return []
         
         return list(positions)
+
+    def get_trade_history_deals(self, since_days=7, start_date=None, end_date=None):
+        """
+        Récupérer l'historique des deals (transactions) depuis MT5.
+
+        Args:
+            since_days: si start_date non fourni, récupérer depuis N jours en arrière
+            start_date: datetime début
+            end_date: datetime fin (par défaut now)
+
+        Returns:
+            Liste de dictionnaires représentant les deals
+        """
+        if not self.is_connected:
+            logger.warning("⚠️ get_trade_history_deals appelé sans connexion MT5")
+            return []
+
+        try:
+            if end_date is None:
+                end_date = datetime.now()
+
+            if start_date is None:
+                start_date = end_date - timedelta(days=since_days)
+
+            # récupérer les deals depuis MT5
+            deals = mt5.history_deals_get(start_date, end_date)
+            if deals is None or len(deals) == 0:
+                logger.info("ℹ️ Aucun deal historique MT5 trouvé pour la période demandée")
+                return []
+
+            results = []
+            for d in deals:
+                # Construire un dict simple et lisible
+                try:
+                    deal = {
+                        'deal': getattr(d, 'deal', None),
+                        'order': getattr(d, 'order', None),
+                        'position_id': getattr(d, 'position_id', None),
+                        'time': datetime.fromtimestamp(getattr(d, 'time', 0)).isoformat() if getattr(d, 'time', None) else None,
+                        'symbol': getattr(d, 'symbol', None),
+                        'volume': float(getattr(d, 'volume', 0)),
+                        'price': float(getattr(d, 'price', 0)),
+                        'profit': float(getattr(d, 'profit', 0)),
+                        'type': getattr(d, 'type', None),
+                        'entry': getattr(d, 'entry', None),
+                        'comment': getattr(d, 'comment', None)
+                    }
+                except Exception:
+                    # fallback - tenter conversion via _asdict()
+                    try:
+                        dd = d._asdict()
+                        deal = {k: dd.get(k) for k in dd}
+                        if 'time' in deal and deal['time']:
+                            deal['time'] = datetime.fromtimestamp(deal['time']).isoformat()
+                    except Exception:
+                        continue
+
+                # normaliser clé id
+                deal['mt5_id'] = deal.get('deal') or deal.get('order') or deal.get('position_id')
+                results.append(deal)
+
+            logger.info(f"✅ {len(results)} deals historiques récupérés depuis MT5")
+            return results
+
+        except Exception as e:
+            logger.error(f"❌ Erreur récupération historique deals MT5: {e}")
+            return []
     
     def modify_position(self, ticket, sl_price=None, tp_price=None):
         """
