@@ -20,6 +20,8 @@ import logging
 import os
 import json
 from datetime import datetime
+import time
+from typing import Callable, Optional
 from collections import deque
 import threading
 
@@ -67,6 +69,13 @@ class OnlineLearningModel:
 
         # Charger si existe
         self.load_model()
+
+    # Live monitoring
+    self.connector = None  # MT5Connector instance (set via attach_connector)
+    self.feature_extractor: Optional[Callable] = None  # function(features_from_trade_or_candle) -> feature_vector
+    self._live_thread = None
+    self._live_stop = threading.Event()
+    self._last_deal_check = None
 
     def partial_fit(self, X, y):
         """
@@ -131,6 +140,116 @@ class OnlineLearningModel:
             logger.info(f"🧠 Bot a appris du trade (Profit: ${actual_profit:+.2f})")
 
         return success
+
+    def attach_connector(self, connector, feature_extractor: Optional[Callable] = None):
+        """
+        Attacher un `MT5Connector` pour permettre la surveillance en temps réel des deals.
+
+        Args:
+            connector: instance de `core.mt5_connector.MT5Connector`
+            feature_extractor: callable(deal_dict, recent_candles_df) -> feature_vector
+        """
+        self.connector = connector
+        if feature_extractor is not None:
+            self.feature_extractor = feature_extractor
+
+    def start_live_monitor(self, poll_interval_sec: int = 30):
+        """
+        Démarrer un thread qui surveille l'historique MT5 pour détecter les nouveaux deals fermés
+        et appeler `learn_from_trade` pour chaque nouveau deal trouvé.
+
+        Le thread est non bloquant et safe: il n'appelle `partial_fit` que via la méthode existante.
+        """
+        if self._live_thread and self._live_thread.is_alive():
+            logger.info("ℹ️ Live monitor déjà démarré")
+            return
+
+        if self.connector is None:
+            logger.error("❌ Aucun connector attaché — appeler attach_connector(connector) avant start_live_monitor")
+            return
+
+        # initialize last check to now minus small buffer
+        self._last_deal_check = datetime.now()
+        self._live_stop.clear()
+
+        def _worker():
+            logger.info("🔎 Live monitor démarré (surveillance des deals MT5)")
+            while not self._live_stop.is_set():
+                try:
+                    # fetch deals since last check
+                    start = self._last_deal_check
+                    # keep a small overlap to avoid missed items
+                    start_check = start - timedelta(seconds=5) if start else None
+                    deals = self.connector.get_trade_history_deals(start_date=start_check, end_date=datetime.now())
+
+                    # filter deals newer than last check
+                    new_deals = []
+                    for d in deals:
+                        try:
+                            t = d.get('time') or d.get('timestamp')
+                            if isinstance(t, str):
+                                t_dt = datetime.fromisoformat(t)
+                            elif isinstance(t, datetime):
+                                t_dt = t
+                            else:
+                                t_dt = None
+                        except Exception:
+                            t_dt = None
+
+                        if t_dt and (self._last_deal_check is None or t_dt > self._last_deal_check):
+                            new_deals.append(d)
+
+                    if new_deals:
+                        logger.info(f"🟢 {len(new_deals)} nouveaux deals détectés par le live monitor")
+                        for d in new_deals:
+                            # attempt to extract features via feature_extractor if provided
+                            feat = None
+                            try:
+                                if self.feature_extractor and callable(self.feature_extractor):
+                                    # the extractor should handle missing candle context if needed
+                                    feat = self.feature_extractor(d, None)
+                                else:
+                                    # fallback: use simple features from deal
+                                    feat = [d.get('price'), d.get('volume'), d.get('profit')]
+                            except Exception as ex:
+                                logger.debug(f"⚠️ Feature extractor failed: {ex}")
+                                feat = [d.get('price'), d.get('volume'), d.get('profit')]
+
+                            # label from profit
+                            profit = d.get('profit') if d.get('profit') is not None else 0
+                            try:
+                                profit = float(profit)
+                            except Exception:
+                                profit = 0.0
+
+                            # learn from the trade (this calls partial_fit internally)
+                            try:
+                                self.learn_from_trade(feat, profit)
+                            except Exception as ex:
+                                logger.error(f"❌ Échec learning from deal: {ex}")
+
+                    # update last check
+                    self._last_deal_check = datetime.now()
+
+                except Exception as e:
+                    logger.error(f"❌ Erreur live monitor: {e}")
+
+                # wait
+                self._live_stop.wait(poll_interval_sec)
+
+            logger.info("🔴 Live monitor arrêté")
+
+        self._live_thread = threading.Thread(target=_worker, daemon=True)
+        self._live_thread.start()
+
+    def stop_live_monitor(self):
+        """Stoppe le thread de surveillance live."""
+        if self._live_thread and self._live_thread.is_alive():
+            self._live_stop.set()
+            self._live_thread.join(timeout=5)
+            logger.info("🔴 Stop demandé au live monitor")
+        else:
+            logger.info("ℹ️ Live monitor non démarré")
 
     def predict_proba(self, X):
         """

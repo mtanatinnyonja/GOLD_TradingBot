@@ -219,7 +219,7 @@ def main():
                     json.dump(meta, mf, indent=2, ensure_ascii=False, default=str)
                 logger.info(f"Wrote meta diagnostics to: {meta_path}")
             except Exception:
-                logger.warning('⚠️ Impossible d'écrire les meta diagnostics')
+                logger.warning("⚠️ Impossible d'écrire les meta diagnostics")
 
         except Exception as e:
             logger.error(f'Failed to write history: {e}')
