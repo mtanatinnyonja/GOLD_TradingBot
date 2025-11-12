@@ -46,6 +46,10 @@ class TradingDashboard:
         self.bot = bot_instance
         self.enabled = config.get('dashboard', {}).get('enabled', False)
 
+        # Définir la racine du projet pour des chemins de fichiers robustes
+        # Le fichier actuel est dans core/, donc on remonte d'un niveau
+        self.project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
         # Si pas d'instance de bot, essayer de se connecter directement à MT5
         self.mt5_connector = None
         if not self.bot and self.enabled and 'mt5' in config:
@@ -201,6 +205,7 @@ class TradingDashboard:
         self.app.layout = html.Div([
             self.app.layout,
             self._create_config_modal(),
+            self._create_test_trade_modal(),
             self._create_training_report_modal()
         ])
 
@@ -349,26 +354,19 @@ class TradingDashboard:
         def start_bot_callback(n_clicks):
             if n_clicks and n_clicks > 0:
                 try:
+                    pid_file = os.path.join(self.project_root, 'bot.pid')
                     # Vérifier si le bot n'est pas déjà en cours
-                    bot_already_running = False
-                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-                        try:
-                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
-                                cmdline = proc.info['cmdline']
-                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
-                                    bot_already_running = True
-                                    break
-                        except:
-                            continue
-
-                    if not bot_already_running:
-                        # Lancer le bot en arrière-plan
-                        subprocess.Popen(['python', 'gold_bot.py'], 
-                                       cwd=os.getcwd(),
-                                       creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == 'nt' else 0)
-                        return "▶️ Démarrage..."
-                    else:
+                    if os.path.exists(pid_file):
+                        logger.warning("⚠️ Le bot semble déjà actif (fichier bot.pid trouvé).")
                         return "▶️ Bot déjà actif"
+                    else:
+                        # Lancer le bot en arrière-plan
+                        # Utiliser le chemin absolu vers le projet
+                        subprocess.Popen(['python', 'gold_bot.py'],
+                                       cwd=self.project_root,
+                                       creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == 'nt' else 0)
+                        logger.info("🚀 Commande de démarrage du bot envoyée.")
+                        return "▶️ Démarrage..."
                 except Exception as e:
                     logger.error(f"Erreur démarrage bot: {e}")
                     return "❌ Erreur démarrage"
@@ -381,21 +379,21 @@ class TradingDashboard:
         def stop_bot_callback(n_clicks):
             if n_clicks and n_clicks > 0:
                 try:
-                    # Trouver et tuer les processus du bot
-                    killed = False
-                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-                        try:
-                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
-                                cmdline = proc.info['cmdline']
-                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
-                                    proc.kill()
-                                    killed = True
-                        except:
-                            continue
-
-                    if killed:
+                    pid_file = os.path.join(self.project_root, 'bot.pid')
+                    if os.path.exists(pid_file):
+                        with open(pid_file, 'r') as f:
+                            pid = int(f.read().strip())
+                        
+                        logger.info(f"⏹️ Tentative d'arrêt du bot avec PID: {pid}")
+                        p = psutil.Process(pid)
+                        p.kill() # ou p.terminate() pour un arrêt plus propre
+                        
+                        # Le fichier PID sera supprimé par le bot lui-même, mais on peut forcer
+                        # os.remove(pid_file)
+                        
                         return "⏹️ Arrêt en cours..."
                     else:
+                        logger.warning("⏹️ Aucun fichier bot.pid trouvé. Le bot n'est probablement pas en cours.")
                         return "⏹️ Aucun bot trouvé"
                 except Exception as e:
                     logger.error(f"Erreur arrêt bot: {e}")
@@ -409,27 +407,26 @@ class TradingDashboard:
         def restart_bot_callback(n_clicks):
             if n_clicks and n_clicks > 0:
                 try:
-                    # D'abord arrêter le bot
-                    killed = False
-                    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-                        try:
-                            if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
-                                cmdline = proc.info['cmdline']
-                                if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
-                                    proc.kill()
-                                    killed = True
-                        except:
-                            continue
+                    # D'abord arrêter le bot via le fichier PID
+                    pid_file = os.path.join(self.project_root, 'bot.pid')
+                    if os.path.exists(pid_file):
+                        with open(pid_file, 'r') as f:
+                            pid = int(f.read().strip())
+                        logger.info(f"🔄 Redémarrage: Arrêt du processus {pid}...")
+                        p = psutil.Process(pid)
+                        p.kill()
 
                     # Attendre un peu puis redémarrer
                     def restart():
                         import time
-                        time.sleep(2)
-                        subprocess.Popen(['python', 'gold_bot.py'], 
-                                       cwd=os.getcwd(),
+                        time.sleep(3) # Laisser le temps au système de libérer le processus
+                        logger.info("🔄 Redémarrage: Lancement du nouveau processus...")
+                        subprocess.Popen(['python', 'gold_bot.py'],
+                                       cwd=self.project_root,
                                        creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == 'nt' else 0)
 
                     threading.Thread(target=restart, daemon=True).start()
+                    logger.info("✅ Commande de redémarrage envoyée.")
                     return "🔄 Redémarrage..."
                 except Exception as e:
                     logger.error(f"Erreur redémarrage bot: {e}")
@@ -443,8 +440,8 @@ class TradingDashboard:
         def view_logs_callback(n_clicks):
             if n_clicks and n_clicks > 0:
                 try:
-                    # Ouvrir le fichier de logs avec l'éditeur par défaut
-                    log_file = 'logs/gold_bot.log'
+                    # Utiliser un chemin absolu pour le fichier de logs
+                    log_file = os.path.join(self.project_root, 'logs', 'gold_bot.log')
                     if os.path.exists(log_file):
                         if os.name == 'nt':  # Windows
                             os.startfile(log_file)
@@ -457,8 +454,8 @@ class TradingDashboard:
                 except Exception as e:
                     logger.error(f"Erreur ouverture logs: {e}")
                     # Fallback: afficher les logs dans la console du dashboard
-                    try:
-                        with open('logs/gold_bot.log', 'r', encoding='utf-8', errors='ignore') as f:
+                    try: # Tenter de lire le fichier de logs
+                        with open(os.path.join(self.project_root, 'logs', 'gold_bot.log'), 'r', encoding='utf-8', errors='ignore') as f:
                             logs_content = f.read()[-2000:]  # Derniers 2000 caractères
                         logger.info(f"Contenu des logs:\n{logs_content}")
                         return "📋 Logs affichés (console)"
@@ -581,20 +578,21 @@ class TradingDashboard:
                             from technical_indicators import TechnicalIndicators
                             import yaml
 
-                            with open('config.yaml', 'r', encoding='utf-8') as f:
+                            with open(os.path.join(self.project_root, 'config.yaml'), 'r', encoding='utf-8') as f:
                                 config = yaml.safe_load(f)
 
                             indicators = TechnicalIndicators(config['indicators'])
-                            ml_model = AdvancedTradingMLModel(config['model'])
+                            ml_model = AdvancedTradingMLModel(config['model'], project_root=self.project_root)
 
                             # Charger le modèle
                             if ml_model.load_model():
                                 # Charger des données récentes pour backtest
                                 import pandas as pd
                                 csv_files = [f for f in os.listdir('data') if f.endswith('.csv')]
+                                data_path = os.path.join(self.project_root, 'data')
                                 if csv_files:
-                                    latest_csv = max(csv_files, key=lambda x: os.path.getctime(os.path.join('data', x)))
-                                    df = pd.read_csv(os.path.join('data', latest_csv))
+                                    latest_csv = max(csv_files, key=lambda x: os.path.getctime(os.path.join(data_path, x)))
+                                    df = pd.read_csv(os.path.join(data_path, latest_csv))
                                     df_with_indicators = indicators.add_all_indicators(df)
 
                                     backtester = AdvancedBacktester(config['strategy'], ml_model, indicators)
@@ -624,14 +622,15 @@ class TradingDashboard:
                     logger.info("=" * 60)
 
                     # Vérifier si un entraînement n'est pas déjà en cours
-                    training_lock = 'models/training.lock'
+                    training_lock = os.path.join(self.project_root, 'models', 'training.lock')
                     if os.path.exists(training_lock):
                         logger.warning("⚠️ Un entraînement est déjà en cours (lock existe)")
                         return "🔄 Entraînement en cours..."
 
                     # Trouver le fichier CSV le plus récent dans data/
                     import glob
-                    csv_files = glob.glob('data/gold_history_*.csv')
+                    data_path = os.path.join(self.project_root, 'data')
+                    csv_files = glob.glob(os.path.join(data_path, 'gold_history_*.csv'))
 
                     if csv_files:
                         # Prendre le fichier le plus récent
@@ -651,8 +650,9 @@ class TradingDashboard:
                         return "❌ Pas de données CSV"
 
                     # Créer un fichier de log spécifique pour cet entraînement
-                    log_file = f"logs/training_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
-                    os.makedirs('logs', exist_ok=True)
+                    log_dir = os.path.join(self.project_root, 'logs')
+                    log_file = os.path.join(log_dir, f"training_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+                    os.makedirs(log_dir, exist_ok=True)
 
                     logger.info(f"📝 Logs détaillés dans: {log_file}")
                     logger.info("🚀 Lancement de l'entraînement en arrière-plan...")
@@ -701,13 +701,14 @@ class TradingDashboard:
                                 logger.info("=" * 60)
 
                                 # Vérifier les fichiers créés
-                                if os.path.exists('models/models_report.json'):
+                                models_path = os.path.join(self.project_root, 'models')
+                                if os.path.exists(os.path.join(models_path, 'models_report.json')):
                                     logger.info("✅ Rapport généré: models/models_report.json")
 
-                                pkl_files = [f for f in os.listdir('models') if f.endswith('.pkl')]
+                                pkl_files = [f for f in os.listdir(models_path) if f.endswith('.pkl')]
                                 logger.info(f"✅ Modèles créés: {len(pkl_files)}")
                                 for pkl in pkl_files:
-                                    size = os.path.getsize(os.path.join('models', pkl)) / 1024
+                                    size = os.path.getsize(os.path.join(models_path, pkl)) / 1024
                                     logger.info(f"   • {pkl} ({size:.1f} KB)")
                             else:
                                 logger.error("=" * 60)
@@ -775,7 +776,7 @@ class TradingDashboard:
                 return html.Div()
 
             try:
-                report_file = 'models/models_report.json'
+                report_file = os.path.join(self.project_root, 'models', 'models_report.json')
 
                 if not os.path.exists(report_file):
                     return html.Div([
@@ -878,8 +879,8 @@ class TradingDashboard:
     def _create_performance_graph(self):
         """Créer le graphique de performance"""
         try:
-            # Charger historique depuis logs
-            log_file = 'logs/gold_bot.log'
+            # Utiliser un chemin absolu
+            log_file = os.path.join(self.project_root, 'logs', 'gold_bot.log')
 
             if not os.path.exists(log_file):
                 # Graphique vide si pas de données
@@ -980,8 +981,8 @@ class TradingDashboard:
     def _create_trades_history(self):
         """Créer l'historique des derniers trades"""
         try:
-            # Charger historique depuis fichier (si existe)
-            history_file = 'logs/trades_history.json'
+            # Utiliser un chemin absolu
+            history_file = os.path.join(self.project_root, 'logs', 'trades_history.json')
 
             if not os.path.exists(history_file):
                 return html.Div(
@@ -1037,8 +1038,8 @@ class TradingDashboard:
     def _create_model_metrics(self):
         """Créer l'affichage des métriques du modèle"""
         try:
-            # Charger le rapport des modèles
-            report_file = 'models/models_report.json'
+            # Utiliser un chemin absolu
+            report_file = os.path.join(self.project_root, 'models', 'models_report.json')
 
             if not os.path.exists(report_file):
                 return html.Div("Aucun rapport de modèle disponible", style={'textAlign': 'center', 'padding': '20px'})
@@ -1097,15 +1098,16 @@ class TradingDashboard:
     def _create_training_status(self):
         """Créer l'affichage du status d'entraînement avec statistiques en temps réel"""
         try:
+            models_path = os.path.join(self.project_root, 'models')
             # Vérifier si un entraînement est en cours
-            training_lock = 'models/training.lock'
+            training_lock = os.path.join(models_path, 'training.lock')
             is_training = os.path.exists(training_lock)
 
             # Lire le fichier de progression si l'entraînement est en cours
             training_progress = None
             training_logs = []
 
-            if is_training:
+            if is_training: # Lire les fichiers de progression et de log
                 # Lire progression
                 if os.path.exists('models/training_progress.json'):
                     try:
@@ -1117,7 +1119,8 @@ class TradingDashboard:
                 # Lire les derniers logs d'entraînement
                 try:
                     import glob
-                    log_files = glob.glob('logs/training_*.log')
+                    log_path = os.path.join(self.project_root, 'logs')
+                    log_files = glob.glob(os.path.join(log_path, 'training_*.log'))
                     if log_files:
                         latest_log = max(log_files, key=os.path.getctime)
                         with open(latest_log, 'r', encoding='utf-8', errors='ignore') as f:
@@ -1126,7 +1129,7 @@ class TradingDashboard:
                     pass
 
             # Dernière date d'entraînement
-            report_file = 'models/models_report.json'
+            report_file = os.path.join(models_path, 'models_report.json')
             last_training = "Jamais"
             total_trainings = 0
             avg_accuracy = 0
@@ -1221,7 +1224,7 @@ class TradingDashboard:
     def _create_model_performance_graph(self):
         """Créer le graphique d'évolution des performances du modèle"""
         try:
-            report_file = 'models/models_report.json'
+            report_file = os.path.join(self.project_root, 'models', 'models_report.json')
 
             if not os.path.exists(report_file):
                 fig = go.Figure()
@@ -1309,8 +1312,8 @@ class TradingDashboard:
     def _create_online_learning_metrics(self):
         """Créer l'affichage des métriques d'apprentissage online"""
         try:
-            # Charger l'historique d'apprentissage online
-            history_file = 'models/learning_history.json'
+            # Utiliser un chemin absolu
+            history_file = os.path.join(self.project_root, 'models', 'learning_history.json')
 
             if not os.path.exists(history_file):
                 return html.Div([
@@ -1374,7 +1377,7 @@ class TradingDashboard:
     def _create_online_learning_graph(self):
         """Créer le graphique d'évolution de l'apprentissage online EN TEMPS RÉEL"""
         try:
-            history_file = 'models/learning_history.json'
+            history_file = os.path.join(self.project_root, 'models', 'learning_history.json')
 
             if not os.path.exists(history_file):
                 fig = go.Figure()
@@ -1476,24 +1479,18 @@ class TradingDashboard:
         """Créer l'affichage du status système"""
         try:
             # Vérifier si le bot est en cours d'exécution
-            import psutil
-            import platform
-
-            # Vérifier d'abord si on a une instance de bot connectée
+            pid_file = os.path.join(self.project_root, 'bot.pid')
             bot_running = False
-            if self.bot and hasattr(self.bot, 'is_running'):
-                bot_running = self.bot.is_running
-            else:
-                # Fallback: vérifier les processus Python
-                for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-                    try:
-                        if proc.info['name'] == 'python.exe' or proc.info['name'] == 'python':
-                            cmdline = proc.info['cmdline']
-                            if cmdline and any('gold_bot.py' in str(arg) for arg in cmdline):
-                                bot_running = True
-                                break
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        continue
+            if os.path.exists(pid_file):
+                try:
+                    with open(pid_file, 'r') as f:
+                        pid = int(f.read().strip())
+                    if psutil.pid_exists(pid):
+                        bot_running = True
+                except (ValueError, psutil.NoSuchProcess):
+                    # Le fichier PID est invalide ou le processus n'existe plus
+                    bot_running = False
+                    os.remove(pid_file) # Nettoyer le fichier PID obsolète
 
             # Informations système
             cpu_percent = psutil.cpu_percent(interval=1)
@@ -1502,7 +1499,7 @@ class TradingDashboard:
 
             # Dernière activité du log
             last_log_time = "Inconnue"
-            log_file = 'logs/gold_bot.log'
+            log_file = os.path.join(self.project_root, 'logs', 'gold_bot.log')
             if os.path.exists(log_file):
                 try:
                     last_modified = os.path.getmtime(log_file)
@@ -1658,7 +1655,8 @@ class TradingDashboard:
         all_lines = []
         
         # 1. Lire les logs du bot principal
-        bot_log_file = 'logs/gold_bot.log'
+        log_path = os.path.join(self.project_root, 'logs')
+        bot_log_file = os.path.join(log_path, 'gold_bot.log')
         if os.path.exists(bot_log_file):
             try:
                 with open(bot_log_file, 'r', encoding='utf-8', errors='ignore') as f:
@@ -1669,7 +1667,7 @@ class TradingDashboard:
         # 2. Lire les logs du dernier entraînement
         try:
             import glob
-            training_log_files = glob.glob('logs/training_*.log')
+            training_log_files = glob.glob(os.path.join(log_path, 'training_*.log'))
             if training_log_files:
                 latest_training_log = max(training_log_files, key=os.path.getctime)
                 if os.path.exists(latest_training_log):
@@ -1981,17 +1979,54 @@ class TradingDashboard:
 
         return modal
 
+    def _create_test_trade_modal(self):
+        """Créer le modal pour le test trade IA"""
+        if HAS_DBC:
+            return dbc.Modal([
+                dbc.ModalHeader(dbc.ModalTitle("🧠 Test Trade IA")),
+                dbc.ModalBody([
+                    html.Div(id='test-trade-content')
+                ]),
+                dbc.ModalFooter([
+                    dbc.Button("Fermer", id="close-test-trade-modal", className="ml-auto")
+                ])
+            ], id="test-trade-modal", size="lg", is_open=False)
+        else:
+            # Fallback sans dbc
+            return html.Div([
+                html.Div(id='test-trade-modal', style={'display': 'none'}, children=[
+                    html.Div([
+                        html.H3("🧠 Test Trade IA"),
+                        html.Div(id='test-trade-content'),
+                        html.Button("Fermer", id="close-test-trade-modal")
+                    ], style={
+                        'position': 'fixed',
+                        'top': '50%',
+                        'left': '50%',
+                        'transform': 'translate(-50%, -50%)',
+                        'backgroundColor': 'white',
+                        'padding': '30px',
+                        'borderRadius': '10px',
+                        'boxShadow': '0 4px 6px rgba(0,0,0,0.3)',
+                        'zIndex': '1000',
+                        'maxWidth': '80%',
+                        'maxHeight': '80vh',
+                        'overflow': 'auto'
+                    })
+                ])
+            ])
+
     def _load_config(self):
         """Charger la configuration depuis le fichier"""
         try:
-            with open('config.yaml', 'r', encoding='utf-8') as f:
+            with open(os.path.join(self.project_root, 'config.yaml'), 'r', encoding='utf-8') as f:
                 return yaml.safe_load(f)
         except Exception as e:
             logger.error(f"Erreur chargement config: {e}")
             return {}
 
     def _save_config(self, config_data):
-        """Sauvegarder la configuration dans le fichier"""
+        """Sauvegarder la configuration dans le fichier""" # Le chemin relatif est ok ici car on veut sauvegarder à la racine
         try:
             with open('config.yaml', 'w', encoding='utf-8') as f:
                 yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
@@ -2049,7 +2084,8 @@ class TradingDashboard:
 if __name__ == "__main__":
     # Charger la configuration complète depuis config.yaml
     try:
-        with open('config.yaml', 'r', encoding='utf-8') as f:
+        # S'assurer que le chemin est correct même si lancé depuis un autre dossier
+        with open('../config.yaml', 'r', encoding='utf-8') as f:
             import yaml
             test_config = yaml.safe_load(f)
     except Exception as e:

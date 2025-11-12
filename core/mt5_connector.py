@@ -4,6 +4,8 @@ Module de connexion MetaTrader 4/5 pour trader le GOLD (XAU/USD)
 
 import MetaTrader5 as mt5
 from datetime import datetime, timedelta
+import os
+import json
 import pandas as pd
 import numpy as np
 import logging
@@ -32,6 +34,8 @@ class MT5Connector:
             'XAUUSD',     # Standard (IC Markets, FTMO, etc.)
             'XAUUSD.a',   # XM suffix
             'XAUUSD.',    # Certains brokers
+            'XAUUSM',     # Variante courante (majuscules)
+            'XAUUSm',     # Variante Exness / broker avec suffixe 'm'
             'GOLD',       # Alias commun
             'GOLD.',      # Avec point
             'XAU/USD',    # Format slash
@@ -107,11 +111,42 @@ class MT5Connector:
             str: Symbole GOLD détecté, ou None si non trouvé
         """
         try:
+            # Option 0: Si force_symbol est défini dans la config MT5, tenter d'utiliser ce symbole en priorité
+            force_sym = None
+            try:
+                force_sym = self.config.get('force_symbol')
+            except Exception:
+                force_sym = None
+
+            if force_sym:
+                try:
+                    logger.info(f"🔒 force_symbol configuré: tentative de sélection de '{force_sym}'")
+                    if mt5.symbol_select(force_sym, True):
+                        sym_info = mt5.symbol_info(force_sym)
+                        if sym_info and sym_info.visible:
+                            logger.info(f"✅ Symbole forcé trouvé et sélectionné: {force_sym}")
+                            # record selection
+                            try:
+                                self._record_selected_symbol(force_sym)
+                            except Exception:
+                                pass
+                            return force_sym
+                        else:
+                            logger.warning(f"⚠️ Symbole forcé '{force_sym}' non visible après sélection")
+                    else:
+                        logger.warning(f"⚠️ Symbole forcé '{force_sym}' non disponible sur le broker")
+                except Exception as e:
+                    logger.warning(f"⚠️ Erreur lors de l'utilisation de force_symbol '{force_sym}': {e}")
+
             # Test 1: Essayer le symbole par défaut d'abord
             if mt5.symbol_select(self.symbol, True):
                 symbol_info = mt5.symbol_info(self.symbol)
                 if symbol_info and symbol_info.visible:
                     logger.info(f"✅ Symbole détecté: {self.symbol} (config par défaut)")
+                    try:
+                        self._record_selected_symbol(self.symbol)
+                    except Exception:
+                        pass
                     return self.symbol
 
             # Test 2: Essayer toutes les variantes connues
@@ -130,20 +165,70 @@ class MT5Connector:
             all_symbols = mt5.symbols_get()
 
             if all_symbols:
+                # Collecter candidats qui contiennent XAU ou GOLD
+                candidates = []
                 for symbol in all_symbols:
                     symbol_name = symbol.name
-                    # Chercher variations de XAU ou GOLD
-                    if ('XAU' in symbol_name.upper() or 'GOLD' in symbol_name.upper()):
+                    uname = symbol_name.upper()
+                    if ('XAU' in uname or 'GOLD' in uname):
+                        logger.debug(f"  -> candidat symbole: {symbol_name}")
+                        candidates.append(symbol_name)
+
+                # Prioriser les candidats:
+                # 1) exact XAUUSD, 2) commence par XAU, 3) contient XAUUSD, 4) contient GOLD, 5) autres
+                def priority(name):
+                    u = name.upper()
+                    if u == 'XAUUSD':
+                        return (0, name)
+                    if u.startswith('XAU'):
+                        return (1, name)
+                    if 'XAUUSD' in u:
+                        return (2, name)
+                    if 'GOLD' in u:
+                        return (3, name)
+                    return (4, name)
+
+                candidates_sorted = sorted(set(candidates), key=priority)
+
+                for symbol_name in candidates_sorted:
+                    try:
                         if mt5.symbol_select(symbol_name, True):
                             logger.info(f"✅ Symbole GOLD trouvé: {symbol_name}")
+                            try:
+                                self._record_selected_symbol(symbol_name)
+                            except Exception:
+                                pass
                             return symbol_name
-
-            logger.warning("⚠️ Aucun symbole GOLD trouvé")
-            return None
+                    except Exception:
+                        continue
+                # Aucun candidat trouvé
+                logger.warning("⚠️ Aucun symbole GOLD trouvé")
+                return None
 
         except Exception as e:
             logger.error(f"Erreur détection symbole: {e}")
             return None
+
+    def _record_selected_symbol(self, symbol_name: str):
+        """Enregistrer localement la sélection du symbole et candidats pour audit."""
+        try:
+            os.makedirs('logs', exist_ok=True)
+            # write selected symbol to a small file
+            sel_path = os.path.join('logs', 'mt5_selected_symbol.txt')
+            with open(sel_path, 'a', encoding='utf-8') as f:
+                f.write(f"{datetime.now().isoformat()} - selected: {symbol_name}\n")
+
+            # also dump available symbols briefly for diagnostics
+            try:
+                all_sym = mt5.symbols_get() or []
+                names = [s.name for s in all_sym]
+                dump_path = os.path.join('logs', f"mt5_symbol_list_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
+                with open(dump_path, 'w', encoding='utf-8') as jf:
+                    json.dump({'selected': symbol_name, 'symbols': names}, jf, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
+        except Exception as e:
+            logger.debug(f"⚠️ Impossible d'enregistrer symbole sélectionné: {e}")
 
     def disconnect(self):
         """Fermer la connexion MT5"""

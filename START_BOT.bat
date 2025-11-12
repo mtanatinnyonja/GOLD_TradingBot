@@ -32,25 +32,34 @@ IF EXIST "%VENV_PY%" (
 
 REM Verification dependances
 echo [Verification] Dependances Python... (using %PY_CMD%)
-%PY_CMD% -c "import importlib,sys;missing=[m for m in ('pandas','numpy','sklearn') if importlib.util.find_spec(m) is None]; sys.exit(1 if missing else 0)" 2>nul
-if errorlevel 1 (
-    echo [ATTENTION] Dependances manquantes
-    echo Installation automatique via %PY_CMD% -m pip...
-    %PY_CMD% -m pip install -r requirements.txt
-    if errorlevel 1 (
-        echo [ERREUR] Installation echouee
-        pause
-        exit /b 1
-    )
+"%PY_CMD%" check_deps.py
+if %errorlevel% neq 0 goto install_deps
+goto deps_ok
+
+:install_deps
+echo [ATTENTION] Dependances manquantes
+echo Installation automatique via %PY_CMD% -m pip (avec mirror)...
+"%PY_CMD%" -m pip install -r requirements.txt --index-url https://pypi.tuna.tsinghua.edu.cn/simple
+if %errorlevel% neq 0 (
+    echo [ERREUR] Installation echouee
+    echo.
+    echo Solutions:
+    echo   - Verifiez votre connexion internet
+    echo   - Utilisez un VPN si necessaire
+    echo   - Installez manuellement: "%PY_CMD%" -m pip install -r requirements.txt
+    pause
+    exit /b 1
 )
+
+:deps_ok
 echo [OK] Dependances de base OK
 
 REM Verification MetaTrader5
-python -c "import MetaTrader5" 2>nul
-if errorlevel 1 (
+"%PY_CMD%" check_mt5.py
+if %errorlevel% neq 0 (
     echo [ATTENTION] MetaTrader5 non installe
     echo Installation de MetaTrader5...
-    pip install MetaTrader5
+    "%PY_CMD%" -m pip install MetaTrader5 --index-url https://pypi.tuna.tsinghua.edu.cn/simple
 ) else (
     echo [OK] MetaTrader5 OK
 )
@@ -133,7 +142,26 @@ echo ========================================
 echo.
 
 REM Lancer le bot
-python -u gold_bot.py
+REM --- Synchronisation initiale de l'historique MT5 (CLI tools/sync_mt5_history.py) ---
+IF DEFINED SKIP_MT5_SYNC GOTO skip_mt5_sync
+
+echo [SYNC] Synchronisation historique MT5 (tools\sync_mt5_history.py)...
+"%PY_CMD%" tools\sync_mt5_history.py --days 180 --verbose
+IF %ERRORLEVEL% NEQ 0 (
+    echo [WARNING] La synchronisation MT5 a echoue avec le code %ERRORLEVEL%. On continue quand meme.
+) ELSE (
+    echo [OK] Synchronisation MT5 terminee
+)
+
+GOTO after_mt5_sync
+
+:skip_mt5_sync
+echo [INFO] SKIP_MT5_SYNC defini -> saut de la synchronisation MT5
+
+:after_mt5_sync
+
+REM Lancer le bot principal
+"%PY_CMD%" -u gold_bot.py
 
 REM Capture code de sortie
 set "EXIT_CODE=%ERRORLEVEL%"

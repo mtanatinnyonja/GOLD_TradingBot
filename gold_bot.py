@@ -1585,6 +1585,101 @@ class GoldTradingBot:
         except Exception as e:
             logger.error(f"❌ Erreur sauvegarde historique trade: {e}")
 
+    def sync_mt5_history_on_startup(self, since_days=30):
+        """Récupérer et persister l'historique des deals MT5 au démarrage.
+
+        since_days: nombre de jours en arrière à récupérer si aucun historique local
+        Retourne le nombre de deals ajoutés (int) ou None en cas d'erreur
+        """
+        try:
+            os.makedirs('logs', exist_ok=True)
+            history_file = 'logs/trades_history.json'
+
+            # Charger l'historique existant
+            if os.path.exists(history_file):
+                with open(history_file, 'r', encoding='utf-8') as f:
+                    try:
+                        history = json.load(f)
+                    except json.JSONDecodeError:
+                        history = []
+            else:
+                history = []
+
+            # Construire set des ids existants
+            existing_ids = set()
+            for h in history:
+                for key in ('mt5_id', 'deal', 'order', 'position_id', 'ticket'):
+                    if key in h and h[key] is not None:
+                        existing_ids.add(str(h[key]))
+
+            # Déterminer la période à récupérer (si on a déjà des données, récupérer depuis la dernière)
+            start_date = None
+            last_time = None
+            for h in history:
+                t = h.get('timestamp') or h.get('time')
+                if t:
+                    try:
+                        dt = datetime.fromisoformat(t)
+                        if last_time is None or dt > last_time:
+                            last_time = dt
+                    except Exception:
+                        continue
+
+            if last_time:
+                # partir 1 minute avant le dernier enregistrement pour sécurité
+                start_date = last_time - timedelta(minutes=1)
+            else:
+                start_date = None
+
+            # Récupérer depuis MT5
+            if hasattr(self, 'mt5') and self.mt5 and getattr(self.mt5, 'is_connected', False):
+                mt5_deals = self.mt5.get_trade_history_deals(since_days=since_days, start_date=start_date)
+            else:
+                logger.warning("⚠️ sync_mt5_history_on_startup appelé sans connexion MT5")
+                return None
+
+            added = 0
+            for d in mt5_deals:
+                mid = d.get('mt5_id') or d.get('deal') or d.get('order') or d.get('position_id')
+                if mid is None:
+                    mid = f"{d.get('time')}-{d.get('symbol')}-{d.get('price')}"
+                if str(mid) in existing_ids:
+                    continue
+                entry = {
+                    'mt5_id': mid,
+                    'timestamp': d.get('time') or d.get('timestamp'),
+                    'symbol': d.get('symbol'),
+                    'volume': d.get('volume'),
+                    'price': d.get('price'),
+                    'profit': d.get('profit'),
+                    'comment': d.get('comment')
+                }
+                history.append(entry)
+                existing_ids.add(str(mid))
+                added += 1
+
+            # Trier et limiter
+            try:
+                if history and isinstance(history, list):
+                    history_sorted = sorted(history, key=lambda x: x.get('timestamp') or x.get('time') or '')
+                else:
+                    history_sorted = history
+            except Exception:
+                history_sorted = history
+
+            # Garder dernier 5000 pour sécurité
+            if len(history_sorted) > 5000:
+                history_sorted = history_sorted[-5000:]
+
+            with open(history_file, 'w', encoding='utf-8') as f:
+                json.dump(history_sorted, f, indent=2, default=str, ensure_ascii=False)
+
+            return added
+
+        except Exception as e:
+            logger.error(f"❌ Erreur sync_mt5_history_on_startup: {e}")
+            return None
+
     # ---------------- Decision logging & reporting helpers ----------------
     def _init_decision_logging(self):
         """Préparer les fichiers de log décisionnel et counters"""
@@ -1684,6 +1779,15 @@ class GoldTradingBot:
             return False
 
         self.mt5.print_account_info()
+
+        # --- Synchroniser l'historique des trades MT5 au démarrage ---
+        try:
+            logger.info("🔁 Synchronisation historique trades MT5 au démarrage...")
+            added = self.sync_mt5_history_on_startup(since_days=90)
+            if added is not None:
+                logger.info(f"✅ Synchronisation initiale terminée: {added} nouveaux deals ajoutés")
+        except Exception as e:
+            logger.warning(f"⚠️ Échec synchronisation initiale MT5: {e}")
 
         if not self.load_or_train_model():
             return False
