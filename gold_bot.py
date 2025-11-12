@@ -374,7 +374,16 @@ class GoldTradingBot:
 
         # Charger votre modèle existant
         if self.ml_model.load_model():
-            logger.info("✅ Modèle ML chargé (model_advanced_latest.pkl)")
+            # Détecter si un ensemble multiple a été chargé ou seulement le latest
+            try:
+                model_count = len(getattr(self.ml_model, 'models', {}) or {})
+            except Exception:
+                model_count = 0
+
+            if model_count > 1:
+                logger.info(f"✅ ENSEMBLE ML chargé ({model_count} modèles)")
+            else:
+                logger.info("✅ Modèle ML chargé (model_advanced_latest.pkl)")
         else:
             logger.warning("⚠️ Aucun modèle - Lancez master_training.py ou train_from_csv.py")
             return False
@@ -1194,10 +1203,10 @@ class GoldTradingBot:
             else:
                 logger.info(f"📊 Utilisation du fichier: {latest_csv}")
 
-            # Lancer le réentraînement via subprocess
-            result = subprocess.run([
-                'python', 'train_from_csv.py', csv_path
-            ], capture_output=True, text=True, cwd=os.getcwd())
+                # Lancer le réentraînement via subprocess (utiliser le module tools.train_from_csv)
+                result = subprocess.run([
+                    'python', '-m', 'tools.train_from_csv', csv_path
+                ], capture_output=True, text=True, cwd=os.getcwd())
 
             if result.returncode == 0:
                 logger.info("✅ Réentraînement automatique terminé avec succès!")
