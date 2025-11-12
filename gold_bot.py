@@ -82,8 +82,20 @@ class GoldTradingBot:
         logger.info("✅ Modèle ML chargé (vos entraînements)")
 
     # Cache pour éviter recalculs inutiles d'indicateurs entre bougies
-    self._last_candle_timestamp = None
-    self._cached_indicators_df = None
+        # Cache pour éviter recalculs inutiles d'indicateurs entre bougies
+        self._last_candle_timestamp = None
+        self._cached_indicators_df = None
+
+        # --- Decision logging & reporting ---
+        self._decisions_file = os.path.join('logs', 'trade_decisions.jsonl')
+        self._stats_file = os.path.join('logs', 'trade_stats.log')
+        # counters for reasons
+        self._decision_counters = {}
+        # reporter thread
+        self._stats_reporter_thread = None
+        self._stats_reporter_stop = threading.Event()
+        # initialize files/folders
+        self._init_decision_logging()
 
         # News detector
         if self.config['news']['enabled']:
@@ -561,14 +573,16 @@ class GoldTradingBot:
             bearish_trend = ema_fast < ema_medium < ema_slow
 
             if not (bullish_trend or bearish_trend):
+                reason = "no_clear_trend"
                 logger.debug("⏭️  Pas de tendance claire (EMA)")
-                return False
+                return False, reason
 
             # === FILTRE 2: ADX (force de tendance) ===
             adx = latest.get('adx', 20)
             if adx < 15:  # Tendance trop faible - SEUIL RÉDUIT
+                reason = f"weak_trend_adx_{adx:.1f}"
                 logger.debug(f"⏭️  Tendance trop faible (ADX: {adx:.1f})")
-                return False
+                return False, reason
 
             # === FILTRE 3: CONVERGENCE D'INDICATEURS ===
             rsi = latest.get('rsi', 50)
@@ -586,35 +600,41 @@ class GoldTradingBot:
             if bullish_trend:
                 # RSI pas en surachat (>70 = surachat)
                 if rsi > 70:
+                    reason = f"rsi_overbought_{rsi:.1f}"
                     logger.debug(f"⏭️  RSI suracheté ({rsi:.1f}) pour CALL")
-                    return False
+                    return False, reason
 
                 # MACD positif et histogramme croissant
                 if macd < macd_signal or macd_hist < 0:
+                    reason = "macd_negative_for_call"
                     logger.debug(f"⏭️  MACD négatif pour CALL (MACD: {macd:.4f}, Signal: {macd_signal:.4f})")
-                    return False
+                    return False, reason
 
                 # Prix près du support (Bollinger inférieur)
                 if latest['close'] > bb_middle:
+                    reason = "price_above_bb_middle_call"
                     logger.debug(f"⏭️  Prix trop haut pour CALL (close: {latest['close']:.2f}, BB_mid: {bb_middle:.2f})")
-                    return False
+                    return False, reason
 
             # Pour PUT (vente): tendance baissière + confirmation
             elif bearish_trend:
                 # RSI pas en survente (<30 = survente)
                 if rsi < 30:
+                    reason = f"rsi_oversold_{rsi:.1f}"
                     logger.debug(f"⏭️  RSI survendu ({rsi:.1f}) pour PUT")
-                    return False
+                    return False, reason
 
                 # MACD négatif et histogramme décroissant
                 if macd > macd_signal or macd_hist > 0:
+                    reason = "macd_positive_for_put"
                     logger.debug(f"⏭️  MACD positif pour PUT (MACD: {macd:.4f}, Signal: {macd_signal:.4f})")
-                    return False
+                    return False, reason
 
                 # Prix près de la résistance (Bollinger supérieur)
                 if latest['close'] < bb_middle:
+                    reason = "price_below_bb_middle_put"
                     logger.debug(f"⏭️  Prix trop bas pour PUT (close: {latest['close']:.2f}, BB_mid: {bb_middle:.2f})")
-                    return False
+                    return False, reason
 
             # === FILTRE 4: VOLATILITÉ OPTIMALE ===
             atr = latest.get('atr', 2.0)
@@ -622,24 +642,28 @@ class GoldTradingBot:
 
             # Volatilité modérée (pas trop calme, pas trop agitée)
             if atr < atr_mean * 0.3:  # Trop calme - SEUIL RÉDUIT
+                reason = "atr_too_low"
                 logger.debug(f"⏭️  Marché trop calme (ATR: {atr:.2f} < {atr_mean*0.3:.2f})")
-                return False
+                return False, reason
             elif atr > atr_mean * 3.0:  # Trop volatil - SEUIL AUGMENTÉ
+                reason = "atr_too_high"
                 logger.debug(f"⏭️  Trop volatil (ATR: {atr:.2f} > {atr_mean*3.0:.2f})")
-                return False
+                return False, reason
 
             # Bollinger Bands pas trop serrées (squeeze = faible volatilité)
             if bb_width < 0.005:  # Bollinger squeeze - SEUIL RÉDUIT
+                reason = "bb_squeeze"
                 logger.debug(f"⏭️  Bollinger squeeze (width: {bb_width:.4f})")
-                return False
+                return False, reason
 
             # === FILTRE 5: TIMING DE MARCHÉ ===
             current_hour = datetime.now().hour
 
             # Éviter les heures de faible liquidité (22h-2h UTC = 0h-4h Paris)
             if 22 <= current_hour <= 2:
+                reason = "low_liquidity_hour"
                 logger.debug(f"⏭️  Faible liquidité (heure: {current_hour}h)")
-                return False
+                return False, reason
 
             # Privilégier les heures de forte activité (8h-16h UTC = 10h-18h Paris)
             high_activity = 8 <= current_hour <= 16
@@ -649,20 +673,22 @@ class GoldTradingBot:
             close_change = (latest['close'] - prev['close']) / prev['close'] * 100
 
             if bullish_trend and close_change < -0.1:  # Tendance up mais mouvement down - SEUIL RÉDUIT
+                reason = f"momentum_against_trend_{close_change:.2f}"
                 logger.debug(f"⏭️  Momentum contre tendance UP ({close_change:.2f}%)")
-                return False
+                return False, reason
             elif bearish_trend and close_change > 0.1:  # Tendance down mais mouvement up - SEUIL RÉDUIT
+                reason = f"momentum_against_trend_{close_change:.2f}"
                 logger.debug(f"⏭️  Momentum contre tendance DOWN ({close_change:.2f}%)")
-                return False
+                return False, reason
 
             # === VALIDATION RÉUSSIE ===
             trend_direction = "HAUSSIÈRE" if bullish_trend else "BAISSIÈRE"
             logger.info(f"🎯 Filtres scalping validés | Tendance: {trend_direction} | RSI: {rsi:.1f} | ATR: {atr:.2f}")
-            return True
+            return True, None
 
         except Exception as e:
             logger.warning(f"⚠️ Erreur filtres scalping: {e}")
-            return False  # En cas d'erreur, rejeter le signal
+            return False, f"error_filters_{e}"
 
     def analyze_market(self):
         """Analyser le marché (mode hybride intelligent)"""
@@ -723,7 +749,20 @@ class GoldTradingBot:
             bid, ask = self.mt5.get_current_price()
 
             # === FILTRES SCALPING INTELLIGENTS ===
-            if not self._apply_scalping_filters(df_with_indicators):
+            passed, reason = self._apply_scalping_filters(df_with_indicators)
+            if not passed:
+                # Log decision with reason
+                self._log_trade_decision({
+                    'stage': 'scalping_filters',
+                    'reason': reason,
+                    'timestamp': datetime.now().isoformat(),
+                    'confidence_batch': None,
+                    'summary': {
+                        'rsi': df_with_indicators.iloc[-1].get('rsi') if 'rsi' in df_with_indicators.columns else None,
+                        'atr': df_with_indicators.iloc[-1].get('atr') if 'atr' in df_with_indicators.columns else None,
+                        'bb_width': df_with_indicators.iloc[-1].get('bb_width') if 'bb_width' in df_with_indicators.columns else None,
+                    }
+                })
                 return None
 
             # === PRÉDICTION HYBRIDE (Batch + Online) ===
@@ -734,7 +773,13 @@ class GoldTradingBot:
             should_trade_batch, direction_batch, confidence_batch = self.ml_model.should_trade(df_with_indicators, scalping_min_confidence)
 
             if not should_trade_batch:
-                # Pas de signal batch - silence complet en arrière-plan
+                # Pas de signal batch - enregistrer la raison
+                self._log_trade_decision({
+                    'stage': 'batch_model',
+                    'reason': 'no_batch_signal',
+                    'timestamp': datetime.now().isoformat(),
+                    'confidence_batch': confidence_batch
+                })
                 return None
 
             # Prédiction online pour complément
@@ -785,6 +830,13 @@ class GoldTradingBot:
 
             should_trade = final_confidence >= scalping_min_confidence
             if not should_trade:
+                self._log_trade_decision({
+                    'stage': 'confidence_threshold',
+                    'reason': 'confidence_below_threshold',
+                    'timestamp': datetime.now().isoformat(),
+                    'final_confidence': final_confidence,
+                    'required': scalping_min_confidence
+                })
                 return None
 
             # === AMÉLIORATION: IA Avancée ===
@@ -805,6 +857,11 @@ class GoldTradingBot:
                         logger.info(f"   🤔 IA négative → Confiance ajustée: {final_confidence:.2%}")
                 except Exception as e:
                     logger.warning(f"   ⚠️ IA indisponible ({e}) → Signal rejeté (mode fiable)")
+                    self._log_trade_decision({
+                        'stage': 'ai_check',
+                        'reason': f'ia_error_{str(e)}',
+                        'timestamp': datetime.now().isoformat()
+                    })
                     return None  # 🔒 Rejet si IA ne fonctionne pas
 
             # === AMÉLIORATION: Market Intelligence ===
@@ -819,6 +876,13 @@ class GoldTradingBot:
 
             # Vérifier confiance minimum APRÈS tous les ajustements
             if final_confidence < scalping_min_confidence:
+                self._log_trade_decision({
+                    'stage': 'final_confidence',
+                    'reason': 'final_confidence_below_threshold',
+                    'timestamp': datetime.now().isoformat(),
+                    'final_confidence': final_confidence,
+                    'required': scalping_min_confidence
+                })
                 return None
 
             # 🔄 FILTRES VOLATILITÉ assouplis (MODE ACTIF) - ATR déjà calculé plus haut
@@ -826,6 +890,13 @@ class GoldTradingBot:
 
             if atr > atr_mean * 2.5:  # 🔄 Seuil plus permissif
                 logger.info(f"   ⚠️ Trop volatil (ATR: {atr:.2f} > {atr_mean*2.5:.2f}) → Signal rejeté")
+                self._log_trade_decision({
+                    'stage': 'volatility_filter',
+                    'reason': 'atr_too_high_after_adjust',
+                    'timestamp': datetime.now().isoformat(),
+                    'atr': atr,
+                    'atr_mean': atr_mean
+                })
                 return None
             # Supprimé le filtre "trop calme" pour plus de trades
             # bid, ask = self.mt5.get_current_price()  # 🔄 DÉPLACÉ PLUS HAUT
@@ -911,6 +982,15 @@ class GoldTradingBot:
             should_avoid, avoid_reason = self.failure_analyzer.should_avoid_trading(trading_context)
             if should_avoid:
                 logger.warning(f"🚫 Trading évité: {avoid_reason}")
+                try:
+                    self._log_trade_decision({
+                        'stage': 'failure_analyzer',
+                        'reason': f'avoid_{avoid_reason}',
+                        'timestamp': datetime.now().isoformat(),
+                        'trading_context': trading_context
+                    })
+                except Exception:
+                    pass
                 return None
             
             direction = "BUY" if signal['direction'] == "CALL" else "SELL"
@@ -947,6 +1027,19 @@ class GoldTradingBot:
                 self.total_trades += 1
                 self.trades_since_retrain += 1
 
+                # Log decision
+                try:
+                    self._log_trade_decision({
+                        'stage': 'order_opened',
+                        'reason': 'success',
+                        'timestamp': datetime.now().isoformat(),
+                        'ticket': ticket,
+                        'direction': direction,
+                        'lots': lot_size,
+                        'ml_confidence': signal['confidence']
+                    })
+                except Exception:
+                    pass
                 # Notification Telegram - Trade ouvert
                 if self.telegram and self.config.get('notifications', {}).get('notify_trades_opened', True):
                     trade_info = {
@@ -983,6 +1076,18 @@ class GoldTradingBot:
                 
                 self.failure_analyzer.log_trading_failure(failure_data)
                 logger.error(f"❌ Ordre {direction} rejeté - Apprentissage activé")
+                try:
+                    self._log_trade_decision({
+                        'stage': 'order_rejected',
+                        'reason': 'broker_rejected',
+                        'timestamp': datetime.now().isoformat(),
+                        'direction': direction,
+                        'lot_size': lot_size,
+                        'spread': trading_context['spread'],
+                        'ml_confidence': signal['confidence']
+                    })
+                except Exception:
+                    pass
 
         except Exception as e:
             logger.error(f"❌ Erreur ouverture: {e}")
@@ -1480,6 +1585,82 @@ class GoldTradingBot:
         except Exception as e:
             logger.error(f"❌ Erreur sauvegarde historique trade: {e}")
 
+    # ---------------- Decision logging & reporting helpers ----------------
+    def _init_decision_logging(self):
+        """Préparer les fichiers de log décisionnel et counters"""
+        try:
+            os.makedirs('logs', exist_ok=True)
+            # ensure files exist
+            if not os.path.exists(self._decisions_file):
+                open(self._decisions_file, 'a', encoding='utf-8').close()
+            if not os.path.exists(self._stats_file):
+                with open(self._stats_file, 'a', encoding='utf-8') as f:
+                    f.write(f"# trade stats log created {datetime.now().isoformat()}\n")
+            logger.debug("ℹ️ Decision logging initialisé")
+        except Exception as e:
+            logger.warning(f"⚠️ Impossible d'initialiser decision logging: {e}")
+
+    def _log_trade_decision(self, payload: dict):
+        """Append a JSON-line describing why a trade was accepted/rejected.
+
+        payload: keys recommended: stage, reason, timestamp, confidence, summary
+        """
+        try:
+            # basic enrich
+            payload.setdefault('timestamp', datetime.now().isoformat())
+            payload.setdefault('open_positions', len(self.open_positions))
+            payload.setdefault('total_trades', self.total_trades)
+
+            # increment counter for reason
+            reason = str(payload.get('reason', 'unknown'))
+            self._decision_counters[reason] = self._decision_counters.get(reason, 0) + 1
+
+            # write JSONL
+            with open(self._decisions_file, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(payload, default=str, ensure_ascii=False) + "\n")
+
+            logger.debug(f"📝 Decision logged: {payload.get('stage','?')} | {reason}")
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur log decision: {e}")
+
+    def _periodic_stats_reporter(self, interval_minutes=30):
+        """Background thread that writes aggregated stats periodically."""
+        try:
+            interval = max(1, int(interval_minutes))
+        except Exception:
+            interval = 30
+
+        while not self._stats_reporter_stop.wait(interval * 60):
+            try:
+                snapshot = {
+                    'timestamp': datetime.now().isoformat(),
+                    'total_trades': self.total_trades,
+                    'daily_trades': self.daily_trades,
+                    'winning_trades': self.winning_trades,
+                    'losing_trades': self.losing_trades,
+                    'open_positions': len(self.open_positions),
+                    'decision_counters': self._decision_counters
+                }
+                with open(self._stats_file, 'a', encoding='utf-8') as f:
+                    f.write(json.dumps(snapshot, ensure_ascii=False) + "\n")
+
+                # Also emit to logger for real-time visibility
+                logger.info(f"📊 Report stats: trades total={self.total_trades} | today={self.daily_trades} | open={len(self.open_positions)}")
+            except Exception as e:
+                logger.debug(f"⚠️ Erreur reporter stats: {e}")
+
+    def start_stats_reporter(self):
+        """Start the periodic reporter thread if not running."""
+        if self._stats_reporter_thread and self._stats_reporter_thread.is_alive():
+            return
+        interval = self.config.get('reporting', {}).get('stats_interval_minutes', 30)
+        self._stats_reporter_stop.clear()
+        t = threading.Thread(target=self._periodic_stats_reporter, args=(interval,))
+        t.daemon = True
+        t.start()
+        self._stats_reporter_thread = t
+        logger.info(f"🕒 Stats reporter démarré (interval: {interval}min)")
+
     def run(self):
         """Lancer le bot avec réentraînement automatique"""
         logger.info("\n" + "="*70)
@@ -1602,6 +1783,12 @@ class GoldTradingBot:
                 pass
             self.dashboard.run_in_thread()
             logger.info(f"🌐 Dashboard serveur lancé (n'ouvrira pas automatiquement le navigateur). Accès: http://127.0.0.1:{self.config.get('dashboard', {}).get('port', 8050)}\n")
+
+        # Démarrer le reporter de statistiques périodiques
+        try:
+            self.start_stats_reporter()
+        except Exception as e:
+            logger.debug(f"⚠️ Impossible de démarrer stats reporter: {e}")
 
         # Notification Telegram démarrage
         if self.telegram and self.config.get('notifications', {}).get('notify_bot_start', True):
@@ -1788,6 +1975,14 @@ class GoldTradingBot:
         except Exception as e:
             logger.error(f"❌ Erreur suppression fichier PID: {e}")
 
+        # Stop stats reporter thread gracefully
+        try:
+            self._stats_reporter_stop.set()
+            if self._stats_reporter_thread and self._stats_reporter_thread.is_alive():
+                self._stats_reporter_thread.join(timeout=5)
+            logger.debug("ℹ️ Stats reporter arrêté")
+        except Exception:
+            pass
         logger.info("👋 Bot arrêté\n")
 
     def print_stats(self):
