@@ -66,16 +66,15 @@ class OnlineLearningModel:
 
         # Thread-safe lock
         self.lock = threading.Lock()
+        # Live monitoring (initialise ici pour éviter NameError au niveau de la classe)
+        self.connector = None  # MT5Connector instance (set via attach_connector)
+        self.feature_extractor: Optional[Callable] = None  # function(features_from_trade_or_candle) -> feature_vector
+        self._live_thread = None
+        self._live_stop = threading.Event()
+        self._last_deal_check = None
 
         # Charger si existe
         self.load_model()
-
-    # Live monitoring
-    self.connector = None  # MT5Connector instance (set via attach_connector)
-    self.feature_extractor: Optional[Callable] = None  # function(features_from_trade_or_candle) -> feature_vector
-    self._live_thread = None
-    self._live_stop = threading.Event()
-    self._last_deal_check = None
 
     def partial_fit(self, X, y):
         """

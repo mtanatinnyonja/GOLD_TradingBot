@@ -281,43 +281,134 @@ def create_sample_csv(output_path='data/sample_gold.csv', num_candles=1000):
 def main():
     """Fonction principale"""
     import sys
+    import argparse
 
-    # Vérifier les arguments
-    if len(sys.argv) < 2:
-        print("\n" + "="*70)
-        print("📚 SCRIPT D'ENTRAÎNEMENT - IMPORT CSV")
-        print("="*70)
-        print("\nUsage:")
-        print("  python train_from_csv.py <chemin_csv>")
-        print("\nExemple:")
-        print("  python train_from_csv.py data/gold_history.csv")
-        print("\nOu créer données d'exemple :")
-        print("  python train_from_csv.py --create-sample")
-        print("\n" + "="*70 + "\n")
-        return
+    parser = argparse.ArgumentParser(description='Train models from CSV with optional chunking')
+    parser.add_argument('csv', nargs='?', help='Path to CSV file or --create-sample')
+    parser.add_argument('--create-sample', action='store_true', help='Create a sample CSV and exit')
+    parser.add_argument('--chunks', type=int, default=0, help='Split the CSV into N chronological chunks and train one model per chunk')
+    parser.add_argument('--auto-chunk-threshold', type=int, default=50000, help='If CSV rows exceed this, automatically enable chunking into 5 parts')
+    parser.add_argument('--chunk-size-days', type=int, default=0, help='Alternate: chunk by approximate days per chunk (overrides --chunks if set)')
+    args = parser.parse_args()
 
-    # Si --create-sample, créer des données
-    if sys.argv[1] == '--create-sample':
+    if args.create_sample:
         csv_path = create_sample_csv()
         logger.info(f"✅ Fichier d'exemple créé : {csv_path}\n")
         logger.info("Relancez avec : python train_from_csv.py " + csv_path)
         return
 
-    # Sinon utiliser le CSV fourni
-    csv_filepath = sys.argv[1]
+    if not args.csv:
+        parser.print_help()
+        return
+
+    csv_filepath = args.csv
 
     # Créer le pipeline
     pipeline = TrainingPipeline()
 
-    # Entraîner
-    accuracy = pipeline.train_from_csv(csv_filepath)
+    # Import CSV once to decide on chunking
+    df = pipeline.importer.import_csv(csv_filepath)
+    if df is None:
+        logger.error("❌ Impossible de charger le CSV")
+        return
 
-    if accuracy:
-        logger.info(f"\n🎉 Entraînement réussi ! Accuracy: {accuracy:.2%}")
-        logger.info("💾 Modèle sauvegardé dans 'models/'")
-        logger.info("🤖 Vous pouvez maintenant lancer le bot !")
+    n = len(df)
+    chunks = args.chunks
+    if args.chunk_size_days > 0:
+        # compute chunks based on date span
+        try:
+            df['timestamp'] = pd.to_datetime(df['timestamp'])
+            start = df['timestamp'].min()
+            end = df['timestamp'].max()
+            total_days = max(1, (end - start).days)
+            chunks = max(1, total_days // args.chunk_size_days)
+        except Exception:
+            chunks = chunks or 0
+
+    # Auto-chunk for very large datasets
+    if chunks == 0 and n > args.auto_chunk_threshold:
+        chunks = 5
+        logger.info(f"🔀 Grand fichier détecté ({n} lignes) -> activation auto-chunking en {chunks} morceaux")
+
+    if chunks and chunks > 1:
+        logger.info(f"📦 Démarrage entraînement par lots: {chunks} chunks chronologiques")
+        # Ensure timestamps are datetime
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        df = df.sort_values('timestamp').reset_index(drop=True)
+
+        # Split into roughly equal chronological chunks
+        indices = np.linspace(0, n, chunks + 1, dtype=int)
+        accuracies = []
+        produced_models = []
+        models_dir = os.path.join(os.getcwd(), 'models')
+        os.makedirs(models_dir, exist_ok=True)
+        for i in range(chunks):
+            start_idx = indices[i]
+            end_idx = indices[i+1]
+            if end_idx - start_idx < 100:
+                logger.info(f"⚠️ Chunk {i+1} trop petit ({end_idx-start_idx} lignes), saut")
+                continue
+
+            chunk_df = df.iloc[start_idx:end_idx].copy()
+            logger.info(f"▶ Chunk {i+1}/{chunks} : lignes {start_idx}:{end_idx} ({len(chunk_df)}) - lancement entraînement")
+
+            # Recompute indicators for chunk to ensure consistent features
+            chunk_ind = pipeline.indicators.add_all_indicators(chunk_df)
+            if chunk_ind is None:
+                logger.warning(f"⚠️ Indicateurs introuvables pour chunk {i+1}")
+                continue
+
+            # Snapshot existing model files before training this chunk
+            before_files = set([f for f in os.listdir(models_dir) if f.endswith('.pkl')])
+
+            acc = pipeline.ml_model.train(chunk_ind)
+            if acc is not None:
+                accuracies.append(acc)
+
+            # Snapshot after and record new files
+            after_files = set([f for f in os.listdir(models_dir) if f.endswith('.pkl')])
+            new_files = sorted(list(after_files - before_files))
+            if new_files:
+                logger.info(f"   ✅ Chunk {i+1} produced model files: {new_files}")
+                produced_models.append({
+                    'chunk': i+1,
+                    'rows': len(chunk_df),
+                    'models': new_files,
+                    'accuracy': acc
+                })
+
+        if accuracies:
+            logger.info(f"✅ Entraînement par chunks terminé: moy. accuracy = {np.mean(accuracies):.2%}")
+        else:
+            logger.error("❌ Aucun chunk n'a pu produire un modèle valide")
+        # Save a report with produced models per chunk
+        try:
+            import json
+            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+            report = {
+                'csv': csv_filepath,
+                'chunks': chunks,
+                'total_rows': n,
+                'mean_accuracy': float(np.mean(accuracies)) if accuracies else None,
+                'produced_models': produced_models,
+                'timestamp': ts
+            }
+            report_path = os.path.join(models_dir, f'chunk_train_report_{ts}.json')
+            with open(report_path, 'w', encoding='utf-8') as rf:
+                json.dump(report, rf, indent=2, ensure_ascii=False)
+            logger.info(f"💾 Chunk training report saved: {report_path}")
+        except Exception as e:
+            logger.warning(f"⚠️ Impossible de sauver le rapport chunks: {e}")
+
     else:
-        logger.error("\n❌ Entraînement échoué")
+        # Single-run training (existing behavior)
+        accuracy = pipeline.train_from_csv(csv_filepath)
+        if accuracy:
+            logger.info(f"\n🎉 Entraînement réussi ! Accuracy: {accuracy:.2%}")
+            logger.info("💾 Modèle sauvegardé dans 'models/'")
+            logger.info("🤖 Vous pouvez maintenant lancer le bot !")
+        else:
+            logger.error("\n❌ Entraînement échoué")
 
 
 if __name__ == "__main__":
