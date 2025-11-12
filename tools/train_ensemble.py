@@ -1,7 +1,7 @@
 """Créer plusieurs modèles avec variations d'hyperparamètres pour construire un vrai ensemble.
 
 Usage:
-  python train_ensemble.py --csv data/gold_trading_data_main.csv --subset 5000
+  python train_ensemble.py --csv data/gold_history_latest.csv --subset 5000
 
 Le script:
  - charge et valide le CSV une seule fois
@@ -30,7 +30,7 @@ from core.advanced_ml_model import AdvancedTradingMLModel
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument('--csv', default='data/gold_trading_data_main.csv')
+    p.add_argument('--csv', default='data/gold_history_latest.csv')
     p.add_argument('--subset', type=int, default=0, help='Nombre de lignes à utiliser (0 = tout)')
     return p.parse_args()
 

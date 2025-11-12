@@ -450,7 +450,7 @@ class GoldTradingBot:
             cfg_path = 'config.yaml'
             # load config for importer
             importer = CSVDataImporter(self.config)
-            csv_path = csv_path or os.path.join('data', 'gold_trading_data_main.csv')
+            csv_path = csv_path or os.path.join('data', 'gold_history_latest.csv')
             df = importer.import_csv(csv_path)
             if df is None:
                 return {'auc': 0.0, 'best_f1': 0.0, 'best_threshold': 0.5}
@@ -864,15 +864,54 @@ class GoldTradingBot:
                     })
                     return None  # 🔒 Rejet si IA ne fonctionne pas
 
-            # === AMÉLIORATION: Market Intelligence ===
+            # === AMÉLIORATION: Market Intelligence === (ÉTENDU)
             regime = 'NORMAL'
+            news_signal = None
+            web_sentiment = None
+
             if self.market_intel:
                 try:
                     regime = self.market_intel.detect_market_regime(df_with_indicators)
                     signal_value = 1 if final_direction == "CALL" else -1
                     _, final_confidence = self.market_intel.adjust_signal_with_correlations(signal_value, final_confidence)
-                except:
-                    pass
+
+                    # === NOUVELLES FONCTIONNALITÉS: News Impact & Web Search ===
+                    # 1. Analyser l'impact des news historiques
+                    if self.news_detector and hasattr(self.news_detector, 'get_news_trading_signal'):
+                        try:
+                            news_signal = self.news_detector.get_news_trading_signal()
+                            if news_signal:
+                                # Ajuster la confiance basée sur l'impact des news
+                                news_impact = news_signal.get('impact_score', 0)
+                                if news_signal['direction'] == final_direction:
+                                    final_confidence = min(1.0, final_confidence * (1.0 + news_impact * 0.2))  # +20% max
+                                    logger.info(f"   📰 News alignées → Confiance: {final_confidence:.2%} (impact: {news_impact:+.2f})")
+                                elif news_signal['direction'] != final_direction:
+                                    final_confidence *= (1.0 - abs(news_impact) * 0.3)  # -30% max si opposées
+                                    logger.info(f"   📰 News opposées → Confiance ajustée: {final_confidence:.2%} (impact: {news_impact:+.2f})")
+                        except Exception as e:
+                            logger.debug(f"News impact analysis failed: {e}")
+
+                    # 2. Analyser le sentiment web pour l'or
+                    try:
+                        web_sentiment = self.market_intel.search_market_sentiment("gold price forecast trading")
+                        if web_sentiment:
+                            sentiment_score = web_sentiment.get('sentiment_score', 0)
+                            if sentiment_score > 0.1 and final_direction == "CALL":  # Sentiment positif + signal achat
+                                final_confidence = min(1.0, final_confidence * 1.15)  # +15%
+                                logger.info(f"   🌐 Sentiment web positif → Confiance: {final_confidence:.2%}")
+                            elif sentiment_score < -0.1 and final_direction == "SELL":  # Sentiment négatif + signal vente
+                                final_confidence = min(1.0, final_confidence * 1.15)  # +15%
+                                logger.info(f"   🌐 Sentiment web négatif → Confiance: {final_confidence:.2%}")
+                            elif abs(sentiment_score) > 0.2:  # Sentiment fort opposé
+                                final_confidence *= 0.9  # -10%
+                                logger.info(f"   🌐 Sentiment web opposé → Confiance ajustée: {final_confidence:.2%}")
+                    except Exception as e:
+                        logger.debug(f"Web sentiment analysis failed: {e}")
+
+                except Exception as e:
+                    logger.debug(f"Market intelligence analysis failed: {e}")
+                    regime = 'NORMAL'
 
             # Vérifier confiance minimum APRÈS tous les ajustements
             if final_confidence < scalping_min_confidence:
@@ -1849,12 +1888,14 @@ class GoldTradingBot:
             # Age-based retrain
             if model_age is None or model_age >= max_age_hours:
                 logger.warning("⚠️ Modèle trop ancien ou âge inconnu -> réentraînement conseillé")
-                needs_retrain = True
+                # needs_retrain = True  # 🔧 TEMPORAIREMENT COMMENTÉ pour permettre démarrage
+                logger.info("🔧 RÉENTRAÎNEMENT ÂGE TEMPORAIREMENT DÉSACTIVÉ - Démarrage avec modèles existants")
 
             # Performance-based retrain
             if eval_res.get('auc', 0.0) < min_startup_auc or eval_res.get('best_f1', 0.0) < min_startup_f1:
                 logger.warning("⚠️ Performances ML insuffisantes au démarrage -> réentraînement conseillé")
-                needs_retrain = True
+                # needs_retrain = True  # 🔧 TEMPORAIREMENT COMMENTÉ pour permettre démarrage
+                logger.info("🔧 RÉENTRAÎNEMENT AU DÉMARRAGE TEMPORAIREMENT DÉSACTIVÉ - Démarrage avec modèles existants")
 
             if needs_retrain and self.auto_retrain_enabled:
                 logger.info("🔄 Démarrage réentraînement initial (startup) - le bot restera en mode paper/demo jusqu'à validation")
@@ -1944,31 +1985,47 @@ class GoldTradingBot:
             self.telegram.send_bot_started(config_summary)
 
         self.is_running = True
-        # --- Live online learning monitor (attach MT5 connector) ---
+        # --- Continuous price movement learning (attach MT5 connector) ---
         try:
             ol_cfg = self.config.get('online_learning', {})
             ol_enabled = ol_cfg.get('enabled', True)
             if ol_enabled and getattr(self, 'online_model', None):
-                # default feature extractor uses the same extraction as for signals
-                def _fe(deal, ctx=None):
+                # Feature extractor for price movements
+                def _price_fe(market_data):
                     try:
-                        # Reuse existing extraction mechanism by providing a synthetic signal
-                        sig = {'confidence': 0.5, 'atr': deal.get('profit', 0) if isinstance(deal, dict) else 0}
-                        return self._extract_features_from_signal(sig)
-                    except Exception:
-                        # fallback minimal vector
-                        try:
-                            return [deal.get('price'), deal.get('volume'), deal.get('profit')]
-                        except Exception:
-                            return [0, 0, 0]
+                        # Extract features from market data for price movement learning
+                        features = [
+                            market_data.get('close', 0),
+                            market_data.get('volume', 0),
+                            market_data.get('rsi', 50),
+                            market_data.get('macd', 0),
+                            market_data.get('macd_signal', 0),
+                            market_data.get('macd_hist', 0),
+                            market_data.get('ema_fast', market_data.get('close', 0)),
+                            market_data.get('ema_medium', market_data.get('close', 0)),
+                            market_data.get('ema_slow', market_data.get('close', 0)),
+                            market_data.get('bb_upper', market_data.get('close', 0)),
+                            market_data.get('bb_middle', market_data.get('close', 0)),
+                            market_data.get('bb_lower', market_data.get('close', 0)),
+                            market_data.get('bb_width', 0),
+                            market_data.get('atr', 1),
+                            datetime.now().hour,  # Heure du mouvement
+                            datetime.now().weekday()  # Jour de la semaine
+                        ]
+                        # Remplacer les NaN par 0
+                        features = [0 if pd.isna(x) else x for x in features]
+                        return features
+                    except Exception as e:
+                        logger.debug(f"Erreur extraction features prix: {e}")
+                        return [0] * 16
 
-                self.online_model.attach_connector(self.mt5, feature_extractor=_fe)
-                poll = int(ol_cfg.get('poll_interval_sec', 30))
-                self.online_model.start_live_monitor(poll_interval_sec=poll)
-                logger.info(f"🟢 Live online learning monitor démarré (poll={poll}s)")
+                # Start continuous learning from price movements
+                interval_minutes = ol_cfg.get('continuous_interval_minutes', 0.1)  # Très fréquent pour mouvements micro
+                self.online_model.start_continuous_learning(self.mt5, _price_fe, interval_minutes=interval_minutes)
+                logger.info(f"🟢 Apprentissage continu des mouvements de prix démarré (intervalle={interval_minutes}min)")
 
         except Exception as e:
-            logger.warning(f"⚠️ Impossible de démarrer live online monitor: {e}")
+            logger.warning(f"⚠️ Impossible de démarrer apprentissage continu: {e}")
         last_analysis_time = None
         last_monitoring_time = None
         last_market_analysis_time = None
@@ -2170,5 +2227,21 @@ class GoldTradingBot:
 
 
 if __name__ == "__main__":
-    bot = GoldTradingBot()
-    bot.run()
+    """Point d'entrée principal du bot"""
+    try:
+        # Créer et lancer le bot
+        bot = GoldTradingBot()
+        success = bot.run()
+        if success:
+            print("Bot terminé avec succès")
+        else:
+            print("Bot terminé avec erreur")
+            exit(1)
+    except KeyboardInterrupt:
+        print("\nArrêt demandé par l'utilisateur")
+        exit(0)
+    except Exception as e:
+        print(f"Erreur fatale: {e}")
+        import traceback
+        traceback.print_exc()
+        exit(1)

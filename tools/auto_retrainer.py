@@ -80,7 +80,7 @@ def main():
     else:
         config = {}
 
-    data_csv = os.path.join(ROOT, 'data', 'gold_trading_data_main.csv')
+    data_csv = os.path.join(ROOT, 'data', 'gold_history_latest.csv')
 
     # Failure analyzer decides if we should avoid retrain
     failure_analyzer = TradingFailureAnalyzer(config.get('failure_learning', {}))

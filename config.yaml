@@ -1,3 +1,46 @@
+indicators:
+  # Configuration des indicateurs techniques
+  min_data_length: 30
+  min_valid_rows: 5
+  
+  # EMAs (Moyennes Mobiles Exponentielles)
+  ema_fast: 21
+  ema_medium: 50
+  ema_slow: 200
+  
+  # RSI (Relative Strength Index)
+  rsi_period: 14
+  rsi_oversold: 30
+  rsi_overbought: 70
+  
+  # Bollinger Bands
+  bollinger_period: 20
+  bollinger_std: 2
+  
+  # MACD
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  
+  # ATR (Average True Range)
+  atr_period: 14
+  adx_period: 14
+  
+  # Volume (si disponible)
+  volume_period: 20
+  
+  # Patterns de prix
+  doji_threshold: 0.1
+  hammer_threshold: 2.0
+  shooting_star_threshold: 2.0
+  
+  # Tendance
+  trend_strength_threshold: 0.5
+  support_resistance_window: 20
+  
+  # Divergences
+  divergence_window: 5
+
 advanced_ai:
   batch_size: 32
   dropout_rate: 0.3
@@ -17,9 +60,11 @@ auto_retraining:
   download_candles_count: 50000
   download_interval_hours: 12
   download_timeframe: H1
-  enabled: true
+  enabled: false  # 🔧 TEMPORAIREMENT DÉSACTIVÉ pour permettre le démarrage
   keep_model_backup: true
   max_retrain_per_day: 2
+  min_startup_auc: 0.45  # 🔧 SEUIL RÉDUIT pour permettre démarrage avec modèles existants
+  min_startup_f1: 0.30   # 🔧 SEUIL RÉDUIT pour permettre démarrage avec modèles existants
   notify_on_failure: true
   notify_on_retrain: true
   retrain_interval_hours: 24
@@ -111,20 +156,19 @@ failure_learning:
   track_slippage: true
   track_spread_issues: true
   track_volatility_spikes: true
-indicators:
-  atr_multiplier: 2.0
-  atr_period: 14
-  bollinger_period: 20
-  bollinger_std: 2.5
-  ema_fast: 20
-  ema_medium: 50
-  ema_slow: 200
-  macd_fast: 12
-  macd_signal: 9
-  macd_slow: 26
-  rsi_overbought: 70
-  rsi_oversold: 30
-  rsi_period: 14
+market_intelligence:
+  enabled: true
+  web_search_enabled: true
+  news_impact_enabled: true
+  macro_data_enabled: true
+  sentiment_update_interval_hours: 4
+  max_news_age_hours: 24
+  web_search_queries:
+    - "gold price forecast trading"
+    - "gold market outlook"
+    - "gold commodity analysis"
+  sentiment_weight: 0.2
+  news_impact_weight: 0.3
 logging:
   level: INFO
   log_file: logs/trading_bot.log

@@ -1,7 +1,7 @@
 """Évaluer l'ensemble de modèles sauvegardés sur un holdout chronologique.
 
 Usage:
-  python evaluate_ensemble.py --csv data/gold_trading_data_main.csv --test_size 0.2
+  python evaluate_ensemble.py --csv data/gold_history_latest.csv --test_size 0.2
 
 Le script :
  - charge les données et calcule les indicateurs
@@ -30,7 +30,7 @@ from core.advanced_ml_model import AdvancedTradingMLModel
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument('--csv', default='data/gold_trading_data_main.csv')
+    p.add_argument('--csv', default='data/gold_history_latest.csv')
     p.add_argument('--test_size', type=float, default=0.2)
     return p.parse_args()
 

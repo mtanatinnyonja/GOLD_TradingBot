@@ -51,7 +51,7 @@ echo [OK] Training termine
 echo.
 pause
 @echo off
-REM TRAIN_ML.bat - Lance l'entraînement ML avec le CSV data\gold_trading_data_main.csv
+REM TRAIN_ML.bat - Lance l'entraînement ML avec le CSV data\gold_history_latest.csv
 
 SETLOCAL ENABLEDELAYEDEXPANSION
 
@@ -69,7 +69,7 @@ IF EXIST "%VENV_PY%" (
 )
 
 REM Chemin du CSV à utiliser
-SET CSV_PATH=%ROOT_DIR%data\gold_trading_data_main.csv
+SET CSV_PATH=%ROOT_DIR%data\gold_history_latest.csv
 IF NOT EXIST "%CSV_PATH%" (
     ECHO ERROR: CSV not found: %CSV_PATH%
     PAUSE

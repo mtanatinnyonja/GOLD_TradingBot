@@ -10,7 +10,7 @@ What it does:
 - Prints recommended thresholds (F1-maximizing and recall-constrained)
 
 Usage:
-  python tools/ensemble_tune.py --csv data\gold_trading_data_main.csv --test_size 0.2
+  python tools/ensemble_tune.py --csv data\gold_history_latest.csv --test_size 0.2
 
 This script is fast (only prediction + a tiny meta-model) and intended for diagnostics.
 """
@@ -119,7 +119,7 @@ def train_meta_calibrator(train_probs, y_train):
 def main():
     setup_logging()
     p = argparse.ArgumentParser()
-    p.add_argument('--csv', required=False, default='data/gold_trading_data_main.csv')
+    p.add_argument('--csv', required=False, default='data/gold_history_latest.csv')
     p.add_argument('--test_size', type=float, default=0.2)
     args = p.parse_args()
 

@@ -1,5 +1,6 @@
 """
 Module de détection et analyse des news économiques pour le trading GOLD
+Extension avec historique et analyse d'impact
 """
 
 import requests
@@ -8,24 +9,119 @@ from datetime import datetime, timedelta
 import pytz
 import logging
 import time
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
+import os
+import pandas as pd
+from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
 
+class NewsImpactAnalyzer:
+    """Analyseur d'impact des news sur le marché"""
+
+    def __init__(self, news_history_file='data/news_history.json'):
+        self.news_history_file = news_history_file
+        self.impact_patterns = defaultdict(list)  # title -> list of impacts
+        self.load_news_history()
+
+    def load_news_history(self):
+        """Charger l'historique des news depuis le fichier"""
+        try:
+            if os.path.exists(self.news_history_file):
+                with open(self.news_history_file, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                    self.impact_patterns = defaultdict(list, data.get('impact_patterns', {}))
+                    logger.info(f"📚 {len(self.impact_patterns)} patterns de news chargés")
+            else:
+                logger.info("ℹ️ Aucun historique de news trouvé, création nouvelle base")
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur chargement historique news: {e}")
+
+    def save_news_history(self):
+        """Sauvegarder l'historique des news"""
+        try:
+            os.makedirs('data', exist_ok=True)
+            data = {
+                'impact_patterns': dict(self.impact_patterns),
+                'last_updated': datetime.now().isoformat(),
+                'total_patterns': len(self.impact_patterns)
+            }
+            with open(self.news_history_file, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2, default=str, ensure_ascii=False)
+            logger.debug("💾 Historique news sauvegardé")
+        except Exception as e:
+            logger.error(f"❌ Erreur sauvegarde historique news: {e}")
+
+    def record_news_impact(self, news_title: str, impact_data: Dict):
+        """Enregistrer l'impact d'une news sur le marché"""
+        try:
+            impact_entry = {
+                'timestamp': datetime.now().isoformat(),
+                'title': news_title,
+                'impact': impact_data
+            }
+            self.impact_patterns[news_title].append(impact_entry)
+
+            # Garder seulement les 50 derniers impacts par type de news
+            if len(self.impact_patterns[news_title]) > 50:
+                self.impact_patterns[news_title] = self.impact_patterns[news_title][-50:]
+
+            self.save_news_history()
+            logger.info(f"📝 Impact enregistré pour: {news_title}")
+        except Exception as e:
+            logger.error(f"❌ Erreur enregistrement impact: {e}")
+
+    def predict_news_impact(self, news_title: str) -> Dict:
+        """Prédire l'impact d'une news basé sur l'historique"""
+        if news_title not in self.impact_patterns:
+            return {'confidence': 0.0, 'avg_impact': 0.0, 'direction': 'unknown'}
+
+        impacts = self.impact_patterns[news_title]
+        if not impacts:
+            return {'confidence': 0.0, 'avg_impact': 0.0, 'direction': 'unknown'}
+
+        # Analyser les impacts passés
+        impact_values = []
+        directions = []
+
+        for impact in impacts:
+            impact_data = impact.get('impact', {})
+            price_change = impact_data.get('price_change_pct', 0)
+            direction = impact_data.get('direction', 'neutral')
+
+            impact_values.append(abs(price_change))
+            directions.append(direction)
+
+        avg_impact = sum(impact_values) / len(impact_values) if impact_values else 0
+        confidence = min(len(impacts) / 10.0, 1.0)  # Plus on a d'exemples, plus on est confiant
+
+        # Direction majoritaire
+        from collections import Counter
+        direction_counts = Counter(directions)
+        main_direction = direction_counts.most_common(1)[0][0] if direction_counts else 'neutral'
+
+        return {
+            'confidence': confidence,
+            'avg_impact': avg_impact,
+            'direction': main_direction,
+            'sample_size': len(impacts)
+        }
+
+
 class EconomicNewsDetector:
-    """Détecteur de news économiques en temps réel"""
-    
+    """Détecteur de news économiques en temps réel avec historique"""
+
     def __init__(self, config):
         """
         Initialisation du détecteur de news
-        
+
         Args:
             config: Configuration des news
         """
         self.config = config
         self.api_key = config.get('forex_factory_api_key', '')
-        
+
         # Événements qui impactent fortement le GOLD
         self.high_impact_events = [
             'Non-Farm Payrolls', 'NFP', 'Employment',
@@ -38,12 +134,15 @@ class EconomicNewsDetector:
             'PPI', 'Producer Price Index',
             'ISM Manufacturing', 'PMI'
         ]
-        
+
         # Cache des news
         self.news_cache = []
         self.last_update = None
         self.last_api_call = None  # Pour éviter spam API
         self.min_api_interval = 300  # 5 minutes minimum entre appels
+
+        # NOUVEAU: Analyseur d'impact des news
+        self.impact_analyzer = NewsImpactAnalyzer()
         
     def fetch_economic_calendar(self) -> List[Dict]:
         """
@@ -369,6 +468,49 @@ class EconomicNewsDetector:
             'next_high_impact': next_high_impact,
             'should_avoid_trading': len([e for e in high_impact if (e['time'] - now).total_seconds() < 1800]) > 0
         }
+    
+    def analyze_news_impact(self, news_event: Dict, current_price: float, post_news_price: float) -> Dict:
+        """Analyser l'impact d'une news sur le prix"""
+        try:
+            price_change = ((post_news_price - current_price) / current_price) * 100
+            direction = 'bullish' if price_change > 0.1 else 'bearish' if price_change < -0.1 else 'neutral'
+            impact_magnitude = abs(price_change)
+
+            impact_data = {
+                'price_change_pct': price_change,
+                'direction': direction,
+                'magnitude': impact_magnitude,
+                'pre_news_price': current_price,
+                'post_news_price': post_news_price,
+                'timestamp': datetime.now().isoformat(),
+                'news_title': news_event.get('title', ''),
+                'impact': 'high' if impact_magnitude > 0.5 else 'medium' if impact_magnitude > 0.2 else 'low'
+            }
+
+            # Enregistrer dans l'historique
+            self.impact_analyzer.record_news_impact(news_event.get('title', ''), impact_data)
+
+            return impact_data
+        except Exception as e:
+            logger.error(f"❌ Erreur analyse impact news: {e}")
+            return {}
+
+    def get_news_trading_signal(self, news_event: Dict) -> Tuple[bool, str, float]:
+        """Générer un signal de trading basé sur l'historique des news"""
+        try:
+            title = news_event.get('title', '')
+            prediction = self.impact_analyzer.predict_news_impact(title)
+
+            if prediction['confidence'] > 0.6:  # Confiance suffisante
+                if prediction['direction'] == 'bullish':
+                    return True, "CALL", prediction['confidence']
+                elif prediction['direction'] == 'bearish':
+                    return True, "PUT", prediction['confidence']
+
+            return False, "HOLD", prediction['confidence']
+        except Exception as e:
+            logger.error(f"❌ Erreur génération signal news: {e}")
+            return False, "HOLD", 0.0
 
 
 # Test du module

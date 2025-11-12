@@ -668,6 +668,46 @@ class MT5Connector:
         logger.info(f"Niveau de marge : {info['margin_level']:.2f}%")
         logger.info(f"Levier : 1:{info['leverage']}")
         logger.info("="*50 + "\n")
+    
+    def get_current_market_data(self):
+        """
+        Récupère les données de marché actuelles pour le symbole
+
+        Returns:
+            dict avec les données actuelles (close, volume, etc.)
+        """
+        try:
+            if not self.is_connected:
+                logger.warning("⚠️ MT5 non connecté")
+                return None
+
+            # Récupérer les ticks actuels
+            ticks = mt5.symbol_info_tick(self.symbol)
+            if ticks is None:
+                logger.warning(f"⚠️ Impossible de récupérer les ticks pour {self.symbol}")
+                return None
+
+            # Créer un DataFrame avec les données actuelles
+            # Utiliser last si disponible, sinon bid comme approximation
+            current_price = ticks.last if ticks.last and ticks.last > 0 else ticks.bid
+            if not current_price or current_price <= 0:
+                logger.warning(f"⚠️ Prix invalide pour {self.symbol}: last={ticks.last}, bid={ticks.bid}")
+                return None
+
+            current_data = {
+                'timestamp': datetime.now(),
+                'close': current_price,  # Prix actuel
+                'bid': ticks.bid,
+                'ask': ticks.ask,
+                'volume': ticks.volume if hasattr(ticks, 'volume') else 1,
+                'spread': (ticks.ask - ticks.bid) * 10000  # Spread en pips
+            }
+
+            return current_data
+
+        except Exception as e:
+            logger.error(f"❌ Erreur récupération données marché: {e}")
+            return None
 
 
 # Test du module
@@ -703,6 +743,11 @@ if __name__ == "__main__":
         print(f"\n💰 Prix actuel GOLD :")
         print(f"   Bid: {bid}")
         print(f"   Ask: {ask}")
+        
+        # Données de marché actuelles
+        market_data = mt5_connector.get_current_market_data()
+        print(f"\n📈 Données de marché actuelles :")
+        print(market_data)
         
         # Déconnexion
         mt5_connector.disconnect()

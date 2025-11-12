@@ -19,7 +19,7 @@ import joblib
 import logging
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import time
 from typing import Callable, Optional
 from collections import deque
@@ -73,6 +73,12 @@ class OnlineLearningModel:
         self._live_stop = threading.Event()
         self._last_deal_check = None
 
+        # Continuous learning
+        self._continuous_thread = None
+        self._continuous_stop = threading.Event()
+        self._last_price_check = None
+        self._learning_interval = 5
+
         # Charger si existe
         self.load_model()
 
@@ -90,6 +96,7 @@ class OnlineLearningModel:
                     # Premier ajustement
                     self.scaler.fit(X)
                     self.is_fitted = True
+                    logger.info("🏁 Premier apprentissage - scaler initialisé")
 
                 X_scaled = self.scaler.transform(X)
 
@@ -103,7 +110,7 @@ class OnlineLearningModel:
                 # Sauvegarder historique
                 self._save_history_point()
 
-                logger.info(f"✅ Apprentissage incrémental : Précision = {self.current_accuracy:.2%}")
+                logger.info(f"✅ Apprentissage incrémental réussi : Précision = {self.current_accuracy:.2%} | Total prédictions: {self.total_predictions}")
 
                 return True
 
@@ -137,6 +144,50 @@ class OnlineLearningModel:
             # Sauvegarder le modèle mis à jour
             self.save_model()
             logger.info(f"🧠 Bot a appris du trade (Profit: ${actual_profit:+.2f})")
+
+        return success
+
+    def learn_from_price_movement(self, features, price_change, timeframe_minutes=5):
+        """
+        Apprend des mouvements de prix en temps réel (même sans trades)
+
+        Args:
+            features: Features techniques actuelles
+            price_change: Changement de prix sur la période (positif = hausse, négatif = baisse)
+            timeframe_minutes: Période d'observation en minutes
+        """
+        logger.debug(f"🔍 learn_from_price_movement appelée: price_change={price_change:+.6f}, seuil={0.0001}")
+
+        # Label basé sur le mouvement de prix
+        # Si prix augmente > seuil -> BUY signal était bon
+        # Si prix diminue < -seuil -> SELL signal était bon
+        threshold = 0.00001  # 0.001% de mouvement minimum (encore plus réduit pour l'or)
+
+        if price_change > threshold:
+            label = 1  # Hausse = signal BUY était bon
+        elif price_change < -threshold:
+            label = 0  # Baisse = signal SELL était bon
+        else:
+            logger.debug(f"⚠️ Mouvement trop faible: {price_change:+.6f} < {threshold}")
+            return False  # Mouvement trop faible, ignorer
+
+        logger.debug(f"✅ Apprentissage déclenché: label={label} ({'HAUSSE' if label else 'BAISSE'})")
+
+        # Ajouter au buffer avec contexte temporel
+        self.recent_trades.append({
+            'features': features,
+            'label': label,
+            'price_change': price_change,
+            'timestamp': datetime.now(),
+            'type': 'price_movement',
+            'timeframe': timeframe_minutes
+        })
+
+        # Apprendre immédiatement
+        success = self.partial_fit(features, [label])
+
+        if success and len(self.recent_trades) % 10 == 0:  # Log tous les 10 apprentissages
+            logger.info(f"🧠 Apprentissage prix: {price_change:+.4f} ({'↗️ HAUSSE' if label else '↘️ BAISSE'}) | Précision: {self.current_accuracy:.2%}")
 
         return success
 
@@ -249,6 +300,85 @@ class OnlineLearningModel:
             logger.info("🔴 Stop demandé au live monitor")
         else:
             logger.info("ℹ️ Live monitor non démarré")
+
+    def start_continuous_learning(self, connector, feature_extractor, interval_minutes=5):
+        """
+        Démarre l'apprentissage continu basé sur les mouvements de prix
+
+        Args:
+            connector: MT5Connector pour accéder aux données de prix
+            feature_extractor: Fonction pour extraire les features
+            interval_minutes: Intervalle d'apprentissage en minutes
+        """
+        if self._continuous_thread and self._continuous_thread.is_alive():
+            logger.info("ℹ️ Apprentissage continu déjà démarré")
+            return
+
+        self.connector = connector
+        self.feature_extractor = feature_extractor
+        self._continuous_stop = threading.Event()
+        self._last_price_check = None
+        self._learning_interval = interval_minutes
+
+        def _continuous_worker():
+            logger.info(f"🧠 Apprentissage continu démarré (toutes les {interval_minutes}min)")
+
+            while not self._continuous_stop.is_set():
+                try:
+                    logger.debug(f"🔄 Vérification prix à {datetime.now()}")
+                    # Obtenir les données actuelles
+                    current_data = self.connector.get_current_market_data()
+
+                    if current_data and 'close' in current_data:
+                        current_price = current_data['close']
+                        logger.debug(f"📈 Prix actuel: {current_price}")
+
+                        # Calculer le changement depuis la dernière vérification
+                        if self._last_price_check is not None and self._last_price_check > 0:
+                            price_change = (current_price - self._last_price_check) / self._last_price_check
+                            logger.debug(f"📊 Changement prix: {price_change:+.6f}")
+
+                            # Extraire les features actuelles
+                            try:
+                                features = self.feature_extractor(current_data)
+                                if features is not None:
+                                    logger.debug(f"🔧 Features extraites: {len(features)} valeurs")
+                                    self.learn_from_price_movement(features, price_change, self._learning_interval)
+                                else:
+                                    logger.debug("⚠️ Aucune feature extraite")
+                            except Exception as e:
+                                logger.debug(f"Erreur extraction features: {e}")
+                        elif self._last_price_check is None:
+                            # Première itération, juste stocker le prix
+                            logger.debug("🏁 Première itération - stockage prix de référence")
+                        else:
+                            logger.debug(f"Prix de référence invalide: {self._last_price_check}")
+
+                        # Mettre à jour le dernier prix
+                        self._last_price_check = current_price
+
+                    # Attendre l'intervalle suivant (en secondes pour les tests)
+                    wait_time = interval_minutes * 60 if interval_minutes >= 1 else interval_minutes
+                    logger.debug(f"⏰ Attente de {wait_time} secondes")
+                    self._continuous_stop.wait(wait_time)
+
+                except Exception as e:
+                    logger.error(f"❌ Erreur apprentissage continu: {e}")
+                    self._continuous_stop.wait(60)  # Attendre 1min en cas d'erreur
+
+            logger.info("🔴 Apprentissage continu arrêté")
+
+        self._continuous_thread = threading.Thread(target=_continuous_worker, daemon=True)
+        self._continuous_thread.start()
+
+    def stop_continuous_learning(self):
+        """Stoppe l'apprentissage continu."""
+        if self._continuous_thread and self._continuous_thread.is_alive():
+            self._continuous_stop.set()
+            self._continuous_thread.join(timeout=5)
+            logger.info("🔴 Stop demandé à l'apprentissage continu")
+        else:
+            logger.info("ℹ️ Apprentissage continu non démarré")
 
     def predict_proba(self, X):
         """
