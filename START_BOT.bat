@@ -21,14 +21,22 @@ if errorlevel 1 (
 )
 echo [OK] Python detecte
 
+REM Setup: prefer venv python if present
+SET "ROOT_DIR=%~dp0"
+SET "VENV_PY=%ROOT_DIR%goldenv\Scripts\python.exe"
+IF EXIST "%VENV_PY%" (
+    SET "PY_CMD=%VENV_PY%"
+) ELSE (
+    SET "PY_CMD=python"
+)
+
 REM Verification dependances
-echo [Verification] Dependances Python...
-echo [Verification] Dependances Python...
-python -c "import importlib,sys;missing=[m for m in ('pandas','numpy','sklearn') if importlib.util.find_spec(m) is None]; sys.exit(1 if missing else 0)" 2>nul
+echo [Verification] Dependances Python... (using %PY_CMD%)
+%PY_CMD% -c "import importlib,sys;missing=[m for m in ('pandas','numpy','sklearn') if importlib.util.find_spec(m) is None]; sys.exit(1 if missing else 0)" 2>nul
 if errorlevel 1 (
     echo [ATTENTION] Dependances manquantes
-    echo Installation automatique via python -m pip...
-    python -m pip install -r requirements.txt
+    echo Installation automatique via %PY_CMD% -m pip...
+    %PY_CMD% -m pip install -r requirements.txt
     if errorlevel 1 (
         echo [ERREUR] Installation echouee
         pause
