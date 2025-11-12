@@ -1155,25 +1155,85 @@ class GoldTradingBot:
             logger.info("📊 Téléchargement automatique de données en cours...")
 
             # Générer le nom du fichier avec timestamp
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            filename = f"gold_history_auto_{timestamp}.csv"
-            filepath = os.path.join('data', filename)
+            # Trouver le fichier CSV le plus récent dans data/ (préférence pour gold_history_latest.csv)
+            os.makedirs('data', exist_ok=True)
+            csv_files = [f for f in os.listdir('data') if f.endswith('.csv')]
+            latest_csv = None
+            if csv_files:
+                # Prefer gold_history_latest.csv if present
+                if 'gold_history_latest.csv' in csv_files:
+                    latest_csv = os.path.join('data', 'gold_history_latest.csv')
+                else:
+                    latest_csv = max(csv_files, key=lambda x: os.path.getctime(os.path.join('data', x)))
 
-            # Télécharger les données
-            logger.info(f"📈 Téléchargement de {self.download_candles_count} bougies {self.download_timeframe}...")
+            # If we have an existing CSV, read it and determine last timestamp
+            start_date = None
+            if latest_csv and os.path.exists(latest_csv):
+                try:
+                    df_existing = pd.read_csv(os.path.join('data', latest_csv))
+                    if 'timestamp' in df_existing.columns:
+                        df_existing['timestamp'] = pd.to_datetime(df_existing['timestamp'], errors='coerce')
+                        last_ts = df_existing['timestamp'].max()
+                        if pd.notna(last_ts):
+                            # start fetching from one second after the last timestamp
+                            start_date = last_ts + pd.Timedelta(seconds=1)
+                            logger.info(f"ℹ️ Données existantes trouvées. Dernier timestamp: {last_ts} -> récupération depuis {start_date}")
+                except Exception as e:
+                    logger.warning(f"⚠️ Impossible de lire {latest_csv} pour incremental download: {e}")
 
-            df = self.mt5.get_candles(
-                timeframe=self.download_timeframe,
-                count=self.download_candles_count
-            )
+            # Si pas de start_date défini, récupérer la fenêtre de candles demandée
+            if start_date is None:
+                logger.info(f"📈 Pas de données existantes ou échec lecture; récupération des dernières {self.download_candles_count} bougies {self.download_timeframe}...")
+                df_new = self.mt5.get_candles(
+                    timeframe=self.download_timeframe,
+                    count=self.download_candles_count
+                )
+            else:
+                logger.info(f"📈 Récupération des nouvelles bougies depuis {start_date} ({self.download_timeframe})...")
+                df_new = self.mt5.get_candles(
+                    timeframe=self.download_timeframe,
+                    start_date=start_date,
+                    count=self.download_candles_count
+                )
 
-            if df is None or len(df) == 0:
-                logger.warning("❌ Échec téléchargement données MT5")
+            if df_new is None or len(df_new) == 0:
+                logger.info("ℹ️ Aucune nouvelle bougie disponible depuis MT5")
+                # Mettre à jour last_download_time même si rien de nouveau
+                self.last_download_time = datetime.now()
                 return
 
-            # Sauvegarder en CSV
-            df.to_csv(filepath, index=False)
-            logger.info(f"✅ Données sauvegardées: {filename} ({len(df)} lignes)")
+            # Si un fichier existant est présent, concaténer et dédupliquer
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            if latest_csv and os.path.exists(os.path.join('data', latest_csv)):
+                try:
+                    df_concat = pd.concat([df_existing, df_new], ignore_index=True)
+                    # Normaliser/convertir timestamp et supprimer doublons
+                    if 'timestamp' in df_concat.columns:
+                        df_concat['timestamp'] = pd.to_datetime(df_concat['timestamp'], errors='coerce')
+                        df_concat = df_concat.sort_values('timestamp').drop_duplicates(subset=['timestamp'], keep='last')
+                    else:
+                        # fallback: drop exact duplicate rows
+                        df_concat = df_concat.drop_duplicates()
+
+                    out_path = os.path.join('data', 'gold_history_latest.csv')
+                    df_concat.to_csv(out_path, index=False)
+                    # Also write a snapshot with timestamp
+                    snapshot = f"gold_history_auto_{timestamp}.csv"
+                    df_concat.to_csv(os.path.join('data', snapshot), index=False)
+                    logger.info(f"✅ Données mises à jour: ajouté {len(df_concat) - len(df_existing)} nouvelles lignes -> gold_history_latest.csv ({len(df_concat)} lignes)")
+                except Exception as e:
+                    logger.error(f"❌ Erreur concaténation données: {e}")
+                    # Fallback: save new data as a snapshot
+                    snapshot = f"gold_history_auto_{timestamp}.csv"
+                    df_new.to_csv(os.path.join('data', snapshot), index=False)
+                    logger.info(f"✅ Données sauvées en snapshot: {snapshot} ({len(df_new)} lignes)")
+            else:
+                # Pas de fichier existant: sauvegarder new as latest
+                out_path = os.path.join('data', 'gold_history_latest.csv')
+                df_new.to_csv(out_path, index=False)
+                snapshot = f"gold_history_auto_{timestamp}.csv"
+                df_new.to_csv(os.path.join('data', snapshot), index=False)
+                logger.info(f"✅ Données sauvegardées: {snapshot} ({len(df_new)} lignes)")
 
             self.last_download_time = datetime.now()
 
