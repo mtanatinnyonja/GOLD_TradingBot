@@ -1,6 +1,6 @@
 """
 Modèle ML Avancé avec Ensemble Learning pour meilleure rentabilité
-Combines Random Forest + XGBoost + LightGBM + SVM
+Combines Random Forest + XGBoost + LightGBM + SVM + LSTM
 """
 
 import pandas as pd
@@ -14,7 +14,24 @@ import logging
 from datetime import datetime
 import os
 
+# Import TensorFlow/Keras pour LSTM
+try:
+    import tensorflow as tf
+    from tensorflow.keras.models import Sequential, Model
+    from tensorflow.keras.layers import LSTM, Dense, Dropout, Bidirectional
+    from tensorflow.keras.optimizers import Adam
+    from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
+    from tensorflow.keras.utils import to_categorical
+    TENSORFLOW_AVAILABLE = True
+except ImportError:
+    TENSORFLOW_AVAILABLE = False
+
 logger = logging.getLogger(__name__)
+
+if TENSORFLOW_AVAILABLE:
+    logger.info("✅ TensorFlow disponible pour LSTM")
+else:
+    logger.warning("⚠️ TensorFlow non disponible - LSTM désactivé")
 
 
 class AdvancedTradingMLModel:
@@ -34,6 +51,121 @@ class AdvancedTradingMLModel:
         self.scaler = StandardScaler()
 
         os.makedirs(self.model_path, exist_ok=True)
+
+        # LSTM components
+        self.lstm_model = None
+        self.lstm_scaler = StandardScaler()
+        self.lstm_config = config.get('lstm', {})
+
+    def _build_lstm_model(self, input_shape, lstm_layers=None, dropout_rate=0.3):
+        """Construire le modèle LSTM"""
+        if not TENSORFLOW_AVAILABLE:
+            logger.warning("⚠️ TensorFlow non disponible pour LSTM")
+            return None
+
+        if lstm_layers is None:
+            lstm_layers = self.lstm_config.get('layers', [128, 64, 32])
+
+        model = Sequential()
+
+        # Première couche LSTM
+        model.add(LSTM(lstm_layers[0], input_shape=input_shape, return_sequences=len(lstm_layers) > 1))
+        model.add(Dropout(dropout_rate))
+
+        # Couches LSTM intermédiaires
+        for i, units in enumerate(lstm_layers[1:], 1):
+            return_seq = i < len(lstm_layers) - 1
+            model.add(LSTM(units, return_sequences=return_seq))
+            model.add(Dropout(dropout_rate))
+
+        # Couche de sortie
+        model.add(Dense(2, activation='softmax'))
+
+        # Compiler
+        optimizer = Adam(learning_rate=self.lstm_config.get('learning_rate', 0.001))
+        model.compile(optimizer=optimizer, loss='categorical_crossentropy', metrics=['accuracy'])
+
+        return model
+
+    def _prepare_lstm_sequences(self, X, sequence_length=None):
+        """Préparer les séquences pour LSTM"""
+        if sequence_length is None:
+            sequence_length = self.lstm_config.get('sequence_length', 60)
+
+        sequences = []
+        targets = []
+
+        for i in range(sequence_length, len(X)):
+            sequences.append(X[i-sequence_length:i])
+            # Target basé sur la direction future (simplifié)
+            targets.append(1 if np.mean(X[i:i+3, 0]) > X[i-1, 0] else 0)  # Prix futur moyen > prix actuel
+
+        return np.array(sequences), np.array(targets)
+
+    def _train_lstm_model(self, X_train, y_train, X_test, y_test, timestamp):
+        """Entraîner le modèle LSTM"""
+        try:
+            # Préparer les séquences
+            X_train_seq, y_train_seq = self._prepare_lstm_sequences(X_train)
+            X_test_seq, y_test_seq = self._prepare_lstm_sequences(X_test)
+
+            if len(X_train_seq) == 0:
+                logger.warning("⚠️ Pas assez de données pour LSTM")
+                return
+
+            # Convertir targets en categorical
+            y_train_cat = to_categorical(y_train_seq, num_classes=2)
+            y_test_cat = to_categorical(y_test_seq, num_classes=2)
+
+            # Normaliser les séquences
+            self.lstm_scaler.fit(X_train_seq.reshape(-1, X_train_seq.shape[-1]))
+            X_train_scaled = self.lstm_scaler.transform(X_train_seq.reshape(-1, X_train_seq.shape[-1])).reshape(X_train_seq.shape)
+            X_test_scaled = self.lstm_scaler.transform(X_test_seq.reshape(-1, X_test_seq.shape[-1])).reshape(X_test_seq.shape)
+
+            # Construire le modèle
+            input_shape = (X_train_seq.shape[1], X_train_seq.shape[2])
+            self.lstm_model = self._build_lstm_model(
+                input_shape=input_shape,
+                lstm_layers=self.lstm_config.get('layers', [128, 64, 32]),
+                dropout_rate=self.lstm_config.get('dropout_rate', 0.3)
+            )
+
+            if self.lstm_model is None:
+                return
+
+            # Callbacks
+            callbacks = [
+                EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True),
+                ModelCheckpoint(
+                    os.path.join(self.model_path, f'lstm_model_{timestamp}.h5'),
+                    monitor='val_accuracy',
+                    save_best_only=True
+                )
+            ]
+
+            # Entraînement
+            epochs = self.lstm_config.get('epochs', 100)
+            batch_size = self.lstm_config.get('batch_size', 32)
+
+            history = self.lstm_model.fit(
+                X_train_scaled, y_train_cat,
+                epochs=epochs,
+                batch_size=batch_size,
+                validation_data=(X_test_scaled, y_test_cat),
+                callbacks=callbacks,
+                verbose=0
+            )
+
+            # Évaluation
+            test_loss, test_acc = self.lstm_model.evaluate(X_test_scaled, y_test_cat, verbose=0)
+            logger.info(f"🧠 LSTM - Accuracy: {test_acc:.3f}, Loss: {test_loss:.3f}")
+
+            # Sauvegarder le scaler LSTM
+            joblib.dump(self.lstm_scaler, os.path.join(self.model_path, f'lstm_scaler_{timestamp}.pkl'))
+
+        except Exception as e:
+            logger.warning(f"⚠️ Erreur entraînement LSTM: {e}")
+            self.lstm_model = None
 
     def prepare_features(self, df, lookback=None):
         """Préparer les features avec validation robuste"""
@@ -541,14 +673,19 @@ class AdvancedTradingMLModel:
     def _create_ensemble_model(self):
         """Créer un modèle d'ensemble qui combine tous les modèles"""
         class EnsembleModel:
-            def __init__(self, models_dict, weights=None):
+            def __init__(self, models_dict, lstm_model=None, lstm_scaler=None, lstm_weight=0.3):
                 self.models = models_dict
-                self.weights = weights or {name: 1.0 for name in models_dict.keys()}
+                self.lstm_model = lstm_model
+                self.lstm_scaler = lstm_scaler
+                self.lstm_weight = lstm_weight
+                # Poids égaux pour les autres modèles
+                self.weights = {name: 1.0 for name in models_dict.keys()}
 
             def predict_proba(self, X):
                 """Prédiction avec moyenne pondérée des probabilités"""
                 all_proba = []
 
+                # Prédictions des modèles classiques
                 for name, model in self.models.items():
                     try:
                         if hasattr(model, 'predict_proba'):
@@ -564,6 +701,20 @@ class AdvancedTradingMLModel:
                     except Exception as e:
                         logger.warning(f"⚠️ Erreur prédiction {name}: {e}")
                         continue
+
+                # Prédiction LSTM si disponible
+                if self.lstm_model is not None and self.lstm_scaler is not None:
+                    try:
+                        # Préparer séquence pour LSTM (dernières 60 périodes)
+                        if X.shape[0] >= 60:
+                            X_lstm = X[-60:]  # Prendre les 60 dernières périodes
+                            X_lstm_scaled = self.lstm_scaler.transform(X_lstm.reshape(-1, X_lstm.shape[-1])).reshape(1, 60, -1)
+                            lstm_proba = self.lstm_model.predict(X_lstm_scaled, verbose=0)
+                            all_proba.append(lstm_proba * self.lstm_weight)
+                        else:
+                            logger.warning("⚠️ Pas assez de données pour LSTM")
+                    except Exception as e:
+                        logger.warning(f"⚠️ Erreur prédiction LSTM: {e}")
 
                 if not all_proba:
                     # Fallback: probabilité uniforme
@@ -582,8 +733,9 @@ class AdvancedTradingMLModel:
                 proba = self.predict_proba(X)
                 return (proba[:, 1] > 0.5).astype(int)
 
-        # Créer l'ensemble avec poids égaux
-        return EnsembleModel(self.models)
+        # Créer l'ensemble avec LSTM si disponible
+        lstm_weight = self.lstm_config.get('weight', 0.3)
+        return EnsembleModel(self.models, self.lstm_model, self.lstm_scaler, lstm_weight)
 
     def load_model(self, model_type='advanced'):
         """Charger les modèles - utilise maintenant l'ensemble"""

@@ -7,6 +7,8 @@ import numpy as np
 import logging
 from datetime import datetime, timedelta
 
+from core.advanced_ml_model import AdvancedTradingMLModel
+
 logger = logging.getLogger(__name__)
 
 
@@ -21,13 +23,19 @@ class AdvancedBacktester:
         # Paramètres
         self.starting_balance = config.get('starting_balance', 10000)
         self.risk_per_trade = config.get('risk_per_trade_percent', 2.0) / 100
-        self.take_profit_pips = config.get('take_profit_pips', 50)
-        self.stop_loss_pips = config.get('stop_loss_pips', 30)
+        self.base_stop_loss_pips = config.get('stop_loss_pips', 30)
+        self.base_take_profit_pips = config.get('take_profit_pips', 60)
+        self.stop_loss_pips = self.base_stop_loss_pips  # Valeur actuelle (sera ajustée dynamiquement)
+        self.take_profit_pips = self.base_take_profit_pips  # Valeur actuelle (sera ajustée dynamiquement)
 
-        # Résultats
-        self.trades = []
-        self.balance_history = []
-        self.equity_history = []
+        # Utiliser la config du modèle pour min_confidence
+        self.min_confidence = self.ml_model.config.get('min_confidence', 0.65)
+
+        # Paramètres d'ajustement dynamique STP
+        self.dynamic_stp_enabled = config.get('dynamic_stp_enabled', True)
+        self.atr_period = config.get('atr_period', 14)
+        self.atr_multiplier_sl = config.get('atr_multiplier_sl', 1.5)
+        self.atr_multiplier_tp = config.get('atr_multiplier_tp', 3.0)
 
     def backtest_strategy(self, df):
         """
@@ -84,7 +92,7 @@ class AdvancedBacktester:
             confidence = max(proba) - min(proba)
 
             # Signaux
-            min_confidence = self.config.get('min_confidence', 0.65)
+            min_confidence = self.min_confidence
 
             # Traiter position existante
             if position is not None:
@@ -100,6 +108,10 @@ class AdvancedBacktester:
 
             # Chercher nouvelles positions
             if position is None and confidence >= min_confidence:
+                # Calculer STP dynamiques si activé
+                if self.dynamic_stp_enabled:
+                    self.stop_loss_pips, self.take_profit_pips = self._calculate_dynamic_stops(df_trading, i)
+
                 # Déterminer la direction
                 direction = 1 if prediction == 1 else 0
                 direction_name = "BUY" if direction == 1 else "SELL"
@@ -118,7 +130,9 @@ class AdvancedBacktester:
                     'confidence': confidence,
                     'balance_before': balance,
                     'status': 'open',
-                    'bars_held': 0
+                    'bars_held': 0,
+                    'stop_loss_pips': self.stop_loss_pips,
+                    'take_profit_pips': self.take_profit_pips
                 }
 
                 # Calculer TP/SL
@@ -187,6 +201,31 @@ class AdvancedBacktester:
         lot_size = max(lot_size, 0.01)  # Min 0.01
 
         return round(lot_size, 3)
+
+    def _calculate_dynamic_stops(self, df, current_index):
+        """Calculer les stops dynamiques basés sur ATR"""
+        if not self.dynamic_stp_enabled or 'atr' not in df.columns:
+            return self.stop_loss_pips, self.take_profit_pips
+
+        # Calculer ATR moyen récent
+        lookback = min(self.atr_period * 2, current_index)
+        if lookback < self.atr_period:
+            return self.stop_loss_pips, self.take_profit_pips
+
+        recent_atr = df['atr'].iloc[current_index - lookback:current_index].mean()
+
+        # Convertir ATR en pips (ATR est déjà en prix, convertir en pips)
+        atr_pips = recent_atr * 100  # Pour XAUUSD, 1 pip = 0.01 USD
+
+        # Calculer SL et TP dynamiques
+        dynamic_sl = max(self.base_stop_loss_pips, atr_pips * self.atr_multiplier_sl)
+        dynamic_tp = max(self.base_take_profit_pips, atr_pips * self.atr_multiplier_tp)
+
+        # Limiter les valeurs extrêmes
+        dynamic_sl = min(dynamic_sl, self.base_stop_loss_pips * 3)  # Max 3x la valeur de base
+        dynamic_tp = min(dynamic_tp, self.base_take_profit_pips * 3)  # Max 3x la valeur de base
+
+        return dynamic_sl, dynamic_tp
 
     def _calculate_metrics(self, final_balance):
         """Calculer les métriques de performance"""
@@ -300,7 +339,7 @@ class WalkForwardValidator:
 
     def validate(self, df):
         """
-        Effectuer une validation walk-forward
+        Effectuer une validation walk-forward avec réentraînement
 
         Args:
             df: DataFrame complet avec indicateurs
@@ -309,7 +348,7 @@ class WalkForwardValidator:
             Résultats consolidés
         """
         logger.info("\n" + "="*70)
-        logger.info("🔄 VALIDATION WALK-FORWARD")
+        logger.info("🔄 VALIDATION WALK-FORWARD AVANCÉE")
         logger.info("="*70 + "\n")
 
         results = []
@@ -317,12 +356,23 @@ class WalkForwardValidator:
 
         while start + self.window_size < len(df):
             # Fenêtre d'entraînement
-            train_df = df.iloc[start : start + self.window_size]
+            train_end = start + self.window_size
+            test_end = min(start + self.window_size + self.step, len(df))
 
-            # Backtester sur cette fenêtre
-            logger.info(f"📊 Fenêtre {len(results)+1}: {start} → {start+self.window_size}")
+            train_df = df.iloc[start:train_end]
+            test_df = df.iloc[train_end:test_end]
 
-            result = self.backtester.backtest_strategy(train_df)
+            logger.info(f"📊 Fenêtre {len(results)+1}: Train[{start}:{train_end}] Test[{train_end}:{test_end}]")
+
+            # Réentraîner le modèle sur la fenêtre d'entraînement
+            temp_model = AdvancedTradingMLModel(self.backtester.ml_model.config.copy())
+            temp_model.train(train_df)
+
+            # Créer backtester avec le modèle réentraîné
+            temp_backtester = AdvancedBacktester(self.config, temp_model, self.backtester.indicators)
+
+            # Backtester sur la fenêtre de test
+            result = temp_backtester.backtest_strategy(test_df)
 
             if result:
                 results.append(result)

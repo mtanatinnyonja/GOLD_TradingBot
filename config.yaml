@@ -132,7 +132,7 @@ logging:
 model:
   lookback_candles: 20
   decision_threshold: 0.16
-  min_confidence: 0.01
+  min_confidence: 0.1
   retrain_every_days: 14
   type: random_forest
   use_dxy_correlation: true
@@ -181,13 +181,20 @@ strategy:
   risk_per_trade_percent: 1.0
   scalping_confirmation: M15
   scalping_timeframe: M5
-  stop_loss_pips: 100
-  take_profit_pips: 200
+  stop_loss_pips: 30
+  take_profit_pips: 60
   timeframe: H1
   trailing_stop: true
-  trailing_stop_pips: 80
+  trailing_stop_pips: 20
   trend_timeframe: H4
   use_fixed_lot: false
+  walk_forward_step: 500
+  walk_forward_window: 2000
+  # STP dynamiques basés sur ATR
+  dynamic_stp_enabled: true
+  atr_period: 14
+  atr_multiplier_sl: 1.5
+  atr_multiplier_tp: 3.0
 trading:
   adaptive_frequency:
     enabled: true
