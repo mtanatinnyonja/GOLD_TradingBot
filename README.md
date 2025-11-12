@@ -61,6 +61,24 @@ pip install -r requirements.txt
 START_BOT.bat
 ```
 
+Note rapide:
+- Si vous préférez utiliser un environnement virtuel (recommandé) :
+
+```powershell
+python -m venv goldenv
+.\goldenv\Scripts\Activate.ps1   # PowerShell
+pip install -r requirements.txt
+.\START_BOT.bat
+```
+
+- Pour lancer uniquement l'entraînement (sans démarrer le bot) :
+
+```powershell
+.\TRAIN_ML.bat
+```
+
+- Pour tester TensorFlow sans toucher au venv de prod, un venv dédié a été fourni : `goldenv-tf` (optionnel). Un petit utilitaire non-invasif est aussi disponible : `tools/check_tensorflow.py`.
+
 > **🎯 Le bot s'occupe de tout automatiquement ! Configuration, entraînement IA, et trading.**
 
 ---
@@ -131,6 +149,9 @@ python tools/train_from_csv.py
 
 # 🧠 Entraînement complet (30 min)
 python tools/master_training.py
+
+# One-click training (Windows)
+.\TRAIN_ML.bat
 
 # 📊 Lancement dashboard seul
 python core/web_dashboard.py

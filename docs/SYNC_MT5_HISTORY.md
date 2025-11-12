@@ -56,6 +56,18 @@ Remarque: adaptez le chemin vers `python.exe` si votre environnement virtuel est
 - Ouvrez Market Watch dans MT5 et faites "Show All" pour rendre visibles tous les symboles.
 - Si le fichier `logs/trades_history.json` est corrompu, renommez-le pour en recréer un propre.
 
+## Diagnostics et fichiers générés
+
+- Le CLI de synchronisation écrit désormais des dumps pour faciliter l'audit :
+	- `logs/mt5_deals_raw_YYYYMMDD_HHMMSS.json` — dump brut des deals récupérés à chaque exécution (timestamped).
+	- `logs/mt5_symbol_list_YYYYMMDD_HHMMSS.json` — liste des symboles disponibles au moment de la sélection.
+	- `logs/mt5_selected_symbol.txt` — historique append-only du symbole effectivement sélectionné par le connecteur.
+
+Ces fichiers aident à diagnostiquer des cas où le broker expose des symboles inattendus (ex: `XAUAUDm` vs `XAUUSD`).
+
+--
+Si vous voulez automatiser la suppression ancienne des dumps, je peux ajouter une option `--prune` au CLI ou un script de maintenance.
+
 ## Suivi
 
 Les logs console et `logs/gold_bot.log` contiendront des messages sur l'opération de synchronisation.
