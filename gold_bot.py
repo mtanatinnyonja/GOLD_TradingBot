@@ -1263,24 +1263,77 @@ class GoldTradingBot:
             else:
                 logger.info(f"📊 Utilisation du fichier: {latest_csv}")
 
-                # Lancer le réentraînement via subprocess (utiliser le module tools.train_from_csv)
-                result = subprocess.run([
-                    'python', '-m', 'tools.train_from_csv', csv_path
-                ], capture_output=True, text=True, cwd=os.getcwd())
+                # Créer un lock pour indiquer qu'un entraînement est en cours
+                models_path = os.path.join(os.getcwd(), 'models')
+                os.makedirs(models_path, exist_ok=True)
+                training_lock = os.path.join(models_path, 'training.lock')
+                try:
+                    with open(training_lock, 'w', encoding='utf-8') as f:
+                        f.write(datetime.now().isoformat())
+                    logger.info(f"🔒 Lock entraînement créé: {training_lock}")
 
-            if result.returncode == 0:
-                logger.info("✅ Réentraînement automatique terminé avec succès!")
-                self.last_retrain_time = datetime.now()
-                self.trades_since_retrain = 0
+                    # Lancer le réentraînement via subprocess (utiliser le module tools.train_from_csv)
+                    cmd = ['python', '-m', 'tools.train_from_csv', csv_path]
+                    logger.info(f"🚀 Lancement subprocess: {' '.join(cmd)}")
 
-                # Recharger le modèle mis à jour
-                if self.ml_model.load_model():
-                    logger.info("🔄 Modèle mis à jour chargé!")
-                else:
-                    logger.warning("⚠️ Impossible de recharger le modèle mis à jour")
+                    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=os.getcwd())
 
-            else:
-                logger.error(f"❌ Échec réentraînement: {result.stderr}")
+                    # Stream stdout/stderr to logger in real-time
+                    stdout_lines = []
+                    stderr_lines = []
+
+                    # Lire les flux tant que le processus tourne
+                    while True:
+                        out = proc.stdout.readline() if proc.stdout else ''
+                        err = proc.stderr.readline() if proc.stderr else ''
+
+                        if out:
+                            out = out.rstrip('\n')
+                            stdout_lines.append(out)
+                            logger.info(f"[train stdout] {out}")
+
+                        if err:
+                            err = err.rstrip('\n')
+                            stderr_lines.append(err)
+                            logger.warning(f"[train stderr] {err}")
+
+                        if out == '' and err == '' and proc.poll() is not None:
+                            break
+
+                    returncode = proc.poll()
+
+                    if returncode == 0:
+                        logger.info("✅ Réentraînement automatique terminé avec succès!")
+                        self.last_retrain_time = datetime.now()
+                        self.trades_since_retrain = 0
+
+                        # Persister timestamp de réentraînement
+                        try:
+                            last_file = os.path.join(models_path, 'last_retrain.txt')
+                            with open(last_file, 'w', encoding='utf-8') as f:
+                                f.write(self.last_retrain_time.isoformat())
+                            logger.info(f"💾 Timestamp last_retrain sauvegardé: {last_file}")
+                        except Exception as e:
+                            logger.warning(f"⚠️ Impossible de sauvegarder last_retrain.txt: {e}")
+
+                        # Recharger le modèle mis à jour
+                        if self.ml_model.load_model():
+                            logger.info("🔄 Modèle mis à jour chargé!")
+                        else:
+                            logger.warning("⚠️ Impossible de recharger le modèle mis à jour")
+                    else:
+                        logger.error(f"❌ Échec réentraînement (code {returncode}). Voir stderr ci-dessus pour détails")
+                        if stderr_lines:
+                            logger.error('\n'.join(stderr_lines[-20:]))
+
+                finally:
+                    # Supprimer le lock
+                    try:
+                        if os.path.exists(training_lock):
+                            os.remove(training_lock)
+                            logger.info(f"🔓 Lock entraînement supprimé: {training_lock}")
+                    except Exception as e:
+                        logger.warning(f"⚠️ Impossible de supprimer training.lock: {e}")
 
         except Exception as e:
             logger.error(f"❌ Erreur réentraînement automatique: {e}")
