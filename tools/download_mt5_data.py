@@ -64,8 +64,8 @@ def download_mt5_data(symbol=None, timeframe=mt5.TIMEFRAME_H1, start_date=None, 
 
     # Fichier de sortie par défaut
     if output_file is None:
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        output_file = f'data/gold_history_{timestamp}.csv'
+        # Sauvegarder directement sous gold_history_latest.csv
+        output_file = 'data/gold_history_latest.csv'
 
     # Créer le dossier data s'il n'existe pas
     os.makedirs('data', exist_ok=True)
@@ -147,20 +147,27 @@ def download_mt5_data(symbol=None, timeframe=mt5.TIMEFRAME_H1, start_date=None, 
         logger.info(f"   Prix max: {df['high'].max():.2f}")
         logger.info("")
 
-        # Sauvegarder en CSV
+        # Sauvegarder en CSV (écraser directement l'ancien fichier)
         logger.info(f"💾 Sauvegarde dans: {output_file}")
+        
         df.to_csv(output_file, index=False)
         logger.info("✅ Fichier sauvegardé avec succès!")
         
-        # Créer/Mettre à jour le lien gold_history_latest.csv
-        latest_file = os.path.join(os.path.dirname(output_file), 'gold_history_latest.csv')
+        # Nettoyer les anciens fichiers avec timestamp (plus nécessaires)
         try:
-            # Sur Windows, on copie au lieu de créer un lien symbolique
-            import shutil
-            shutil.copy2(output_file, latest_file)
-            logger.info(f"✅ Lien mis à jour: {latest_file}")
+            import glob
+            data_dir = os.path.dirname(output_file)
+            # Supprimer tous les fichiers gold_history_*.csv sauf latest
+            all_gold_files = glob.glob(os.path.join(data_dir, 'gold_history_*.csv'))
+            for old_file in all_gold_files:
+                filename = os.path.basename(old_file)
+                # Supprimer tous les fichiers sauf gold_history_latest.csv
+                if filename != 'gold_history_latest.csv':
+                    os.remove(old_file)
+                    logger.info(f"🧹 Ancien fichier nettoyé: {filename}")
         except Exception as e:
-            logger.warning(f"⚠️ Impossible de créer le lien latest: {e}")
+            logger.warning(f"⚠️ Erreur lors du nettoyage: {e}")
+        
         logger.info("")
 
         # Afficher un aperçu
