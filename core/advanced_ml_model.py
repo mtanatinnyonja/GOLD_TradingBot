@@ -328,8 +328,8 @@ class AdvancedTradingMLModel:
         rf_cfg = self.config.get('rf', {})
         rf_n_estimators = rf_cfg.get('n_estimators', 100)
         rf_max_depth = rf_cfg.get('max_depth', 10)
-        rf_min_samples_split = rf_cfg.get('min_samples_split', 5)
-        rf_min_samples_leaf = rf_cfg.get('min_samples_leaf', 2)
+        rf_min_samples_split = rf_cfg.get('min_samples_split', 10)  # Augmenté de 5 à 10
+        rf_min_samples_leaf = rf_cfg.get('min_samples_leaf', 4)    # Augmenté de 2 à 4
         rf_random_state = rf_cfg.get('random_state', 42)
         rf_class_weight = rf_cfg.get('class_weight', 'balanced')
 
@@ -337,7 +337,7 @@ class AdvancedTradingMLModel:
         gb_n_estimators = gb_cfg.get('n_estimators', 50)
         gb_learning_rate = gb_cfg.get('learning_rate', 0.1)
         gb_max_depth = gb_cfg.get('max_depth', 5)
-        gb_min_samples_split = gb_cfg.get('min_samples_split', 5)
+        gb_min_samples_split = gb_cfg.get('min_samples_split', 10)  # Augmenté de 5 à 10
         gb_random_state = gb_cfg.get('random_state', 42)
 
         models = [

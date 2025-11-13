@@ -206,6 +206,7 @@ strategy:
   atr_multiplier_sl: 1.5
   atr_multiplier_tp: 3.0
   atr_period: 14
+  backtest_min_confidence: 0.5
   confirmation_timeframe: M30
   dynamic_stp_enabled: true
   fixed_lot_size: 0.01
@@ -232,7 +233,7 @@ trading:
     increase_step_seconds: 60
     initial_interval_seconds: 60
     max_interval_seconds: 60
-  capital_profile: scalping
+  capital_profile: medium  # Changé de scalping à medium pour correspondre aux données H1
   mode: demo
   platform: mt5
 trading_hours:

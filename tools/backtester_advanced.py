@@ -30,6 +30,10 @@ class AdvancedBacktester:
 
         # Utiliser la config du modèle pour min_confidence
         self.min_confidence = self.ml_model.config.get('min_confidence', 0.65)
+        
+        # Pour le backtesting, utiliser un seuil plus bas pour permettre l'évaluation
+        # même avec des modèles moins performants
+        self.backtest_min_confidence = self.config.get('backtest_min_confidence', 0.5)
 
         # Paramètres d'ajustement dynamique STP
         self.dynamic_stp_enabled = config.get('dynamic_stp_enabled', True)
@@ -92,7 +96,7 @@ class AdvancedBacktester:
             confidence = max(proba) - min(proba)
 
             # Signaux
-            min_confidence = self.min_confidence
+            min_confidence = self.backtest_min_confidence
 
             # Traiter position existante
             if position is not None:
