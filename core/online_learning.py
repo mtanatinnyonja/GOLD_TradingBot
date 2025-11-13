@@ -101,8 +101,10 @@ class OnlineLearningModel:
                 X = np.array(X).reshape(1, -1) if len(np.array(X).shape) == 1 else np.array(X)
                 y = np.array(y).reshape(-1)
 
-                # Normaliser
-                if not self.is_fitted:
+                # Vérifier si le scaler est déjà ajusté (plus robuste que self.is_fitted)
+                scaler_is_fitted = hasattr(self.scaler, 'mean_') and self.scaler.mean_ is not None
+
+                if not scaler_is_fitted:
                     # Premier ajustement
                     self.scaler.fit(X)
                     self.is_fitted = True
@@ -489,6 +491,11 @@ class OnlineLearningModel:
         Sauvegarder le modèle et l'historique
         """
         try:
+            # Ne sauvegarder que si le scaler est ajusté
+            if not (hasattr(self.scaler, 'mean_') and self.scaler.mean_ is not None):
+                logger.warning("⚠️ Scaler pas encore ajusté - sauvegarde ignorée")
+                return False
+
             os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
 
             # Sauvegarder modèle et scaler
@@ -514,7 +521,16 @@ class OnlineLearningModel:
             if os.path.exists(self.model_path) and os.path.exists(self.scaler_path):
                 self.model = joblib.load(self.model_path)
                 self.scaler = joblib.load(self.scaler_path)
-                self.is_fitted = True
+
+                # Vérifier que le scaler est bien chargé et ajusté
+                if hasattr(self.scaler, 'mean_') and self.scaler.mean_ is not None:
+                    self.is_fitted = True
+                    logger.info(f"✅ Modèle online chargé - Précision: {self.current_accuracy:.2%}")
+                else:
+                    logger.warning("⚠️ Scaler chargé mais pas ajusté - remise à zéro du modèle")
+                    # Remettre à zéro le modèle pour recommencer proprement
+                    self._reset_model()
+                    return False
 
                 # Charger historique
                 if os.path.exists(self.history_path):
@@ -529,7 +545,6 @@ class OnlineLearningModel:
                             self.total_predictions = last.get('total_predictions', 0)
                             self.correct_predictions = last.get('correct_predictions', 0)
 
-                logger.info(f"✅ Modèle online chargé - Précision: {self.current_accuracy:.2%}")
                 return True
             else:
                 logger.info("ℹ️ Pas de modèle online existant, nouveau modèle créé")
@@ -538,6 +553,28 @@ class OnlineLearningModel:
         except Exception as e:
             logger.error(f"❌ Erreur chargement: {e}")
             return False
+
+    def _reset_model(self):
+        """
+        Remettre à zéro le modèle online
+        """
+        self.model = SGDClassifier(
+            loss='log_loss',
+            learning_rate='adaptive',
+            eta0=0.01,
+            max_iter=1,
+            warm_start=True,
+            random_state=42
+        )
+        self.scaler = StandardScaler()
+        self.is_fitted = False
+        self.learning_history.clear()
+        self.recent_trades.clear()
+        self.current_accuracy = 0.0
+        self.total_predictions = 0
+        self.correct_predictions = 0
+        self.last_update = datetime.now()
+        logger.info("🔄 Modèle online remis à zéro")
 
     def retrain_from_buffer(self):
         """
