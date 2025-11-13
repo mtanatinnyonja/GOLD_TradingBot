@@ -3,14 +3,23 @@
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
 [![ML](https://img.shields.io/badge/ML-Ensemble%20Learning-green.svg)](https://scikit-learn.org)
 [![Trading](https://img.shields.io/badge/Trading-XAUUSD-gold.svg)](https://metatrader5.com)
-[![Version](https://img.shields.io/badge/Version-2.2.1%20Pro-brightgreen.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.2.2%20Autonomous-brightgreen.svg)](#)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > Bot de trading automatisé pour XAU (Gold) utilisant de l'IA avancée et un pipeline d'entraînement résilient.
 
 ---
 
-## ✨ Nouveautés v2.2
+## ✨ Nouveautés v2.2.2 - Bot Autonome avec Évolution
+
+- **🧠 Évolution Autonome** : Bot qui apprend et s'améliore automatiquement
+- **🤖 Trading Indépendant** : Prend toutes les décisions sans intervention humaine
+- **🎯 Phases d'Apprentissage** : Passage naturel Apprentissage → Optimisation → Maîtrise
+- **📈 Auto-Optimisation** : Ajustement automatique du risque, confiance, fréquence
+- **🛡️ Sécurité Évolutive** : Protection qui s'adapte à l'expérience
+- **📱 Rapports Intelligents** : Notifications détaillées sur l'évolution
+
+---
 
 - **📰 APIs de Production** : Intégration Google News et FRED pour données macro-économiques
 - **🚨 Alertes Avancées** : Système multi-canaux (Telegram/Email) pour sentiment et indicateurs
@@ -52,6 +61,9 @@ trading:
 
 ### 3️⃣ Lancement du bot
 ```powershell
+# Mode AUTONOME avec ÉVOLUTION (Nouveau v2.2.2 - RECOMMANDÉ)
+START_AUTONOMOUS_BOT.bat
+
 # Mode standard (recommandé)
 START_BOT.bat
 
@@ -101,6 +113,112 @@ apis:
 ```powershell
 python tools\setup_production_apis.py --test
 ```
+
+---
+
+## 🧠 Bot Autonome avec Évolution (Nouveau v2.2.2)
+
+Le bot peut maintenant **s'auto-optimiser** et **évoluer** de manière autonome selon son expérience !
+
+### 🤖 Qu'est-ce que l'Évolution Autonome ?
+
+Le système d'évolution transforme votre bot en un **organisme vivant** qui :
+- **Pense par lui-même** : Analyse ses performances et s'adapte
+- **Évolue naturellement** : Passe de l'apprentissage agressif à l'expertise
+- **S'auto-optimise** : Ajuste automatiquement tous ses paramètres
+- **Apprend de ses erreurs** : Devient plus intelligent avec l'expérience
+
+### 🎯 Phases d'Évolution
+
+Le bot évolue à travers 3 phases basées sur son expérience :
+
+| Phase | Trades | Comportement | Objectif |
+|-------|--------|--------------|----------|
+| **🍼 APPRENTISSAGE** | 0-100 | Trading agressif, exploration active (25%) | Collecter des données d'apprentissage |
+| **🔄 OPTIMISATION** | 100-500 | Ajustements progressifs selon performances | Affiner les paramètres |
+| **👑 MASTERY** | 500+ | Trading sélectif, paramètres optimaux | Performance maximale |
+
+### 🧬 Paramètres Auto-Évolutifs
+
+Le bot ajuste automatiquement :
+- **Risque par trade** : 0.5% - 2.0% selon performances
+- **Seuil de confiance ML** : 0.45 - 0.75 selon expérience
+- **Fréquence de trading** : Rapide → Sélectif avec l'expertise
+- **Limites journalières** : 5-15 trades selon confiance
+- **Intervalle réentraînement** : 6-48h selon besoins
+
+### 🚀 Lancement du Bot Autonome
+
+```powershell
+# Script dédié (recommandé)
+START_AUTONOMOUS_BOT.bat
+
+# OU lancement manuel
+goldenv-tf-311\Scripts\activate  # Environnement compatible TensorFlow
+python gold_bot.py
+```
+
+### 📊 Surveillance de l'Évolution
+
+Le bot vous informe en temps réel :
+```
+🧬 Évolution Bot: Phase MASTERY | Trades: 756 | Confiance min: 0.72 | Exploration: 2%
+🧠 ÉVOLUTION AUTONOME: Risque augmenté 1.2% → 1.5% (performances: 78.5%)
+🧠 ÉVOLUTION AUTONOME: Confiance ML augmentée 0.68 → 0.72 (expertise acquise)
+```
+
+### 📱 Rapports Telegram Évolués
+
+Les rapports horaires incluent maintenant :
+- **Phase d'évolution** actuelle
+- **Métriques d'apprentissage** online
+- **Ajustements automatiques** effectués
+- **Score de performance** global
+- **Prévisions d'évolution** prochaines
+
+### ⚙️ Configuration de l'Évolution
+
+```yaml
+# config.yaml - Paramètres d'évolution
+evolution:
+  enabled: true                    # Active l'évolution autonome
+  evolution_interval_minutes: 30   # Fréquence d'évolution (30 min)
+  save_config_every_trades: 50     # Sauvegarde config tous les 50 trades
+  
+  # Seuils adaptatifs par phase
+  phases:
+    learning:
+      max_trades: 100
+      exploration_chance: 0.25     # 25% chance de trades forcés
+      min_confidence: 0.45
+      risk_range: [0.5, 1.5]
+    optimization:
+      max_trades: 500
+      exploration_chance: 0.10     # 10% chance
+      min_confidence: 0.55
+      risk_range: [0.8, 1.8]
+    mastery:
+      exploration_chance: 0.02     # 2% chance seulement
+      min_confidence: 0.65
+      risk_range: [1.0, 2.0]
+```
+
+### 🔍 Avantages du Bot Autonome
+
+- **🧠 Intelligence Croissante** : Devient plus performant avec l'expérience
+- **⚡ Adaptation Marché** : S'ajuste automatiquement aux conditions
+- **🚫 Zéro Intervention** : Fonctionne 24/7 sans supervision
+- **📈 Amélioration Continue** : Performance qui s'améliore naturellement
+- **🛡️ Auto-Protection** : Réduit le risque quand performances faibles
+
+### 📈 Métriques d'Évolution
+
+Suivez l'intelligence croissante de votre bot :
+- **Score Performance** : Moyenne précision ML + taux réussite
+- **Trades d'Apprentissage** : Nombre total de trades analysés
+- **Ajustements Effectués** : Nombre de modifications automatiques
+- **Phase Actuelle** : Niveau d'expertise atteint
+- **Confiance Adaptative** : Seuil ML actuel
 
 ---
 
@@ -351,8 +469,9 @@ Consultez `docs/` pour les guides détaillés :
 | Guide | Description |
 |-------|-------------|
 | **[Home.md](docs/Home.md)** | Index complet de la documentation |
-| **[PRODUCTION_APIS_README.md](docs/PRODUCTION_APIS_README.md)** | 🆕 Guide APIs Google News + FRED |
-| **[MAINTENANCE.md](docs/MAINTENANCE.md)** | 🆕 Nettoyage et maintenance automatique |
+| **[AUTONOMOUS_BOT_GUIDE.md](docs/AUTONOMOUS_BOT_GUIDE.md)** | 🆕 Guide du Bot Autonome avec Évolution |
+| **[PRODUCTION_APIS_README.md](docs/PRODUCTION_APIS_README.md)** | Guide APIs Google News + FRED |
+| **[MAINTENANCE.md](docs/MAINTENANCE.md)** | Nettoyage et maintenance automatique |
 | **[Quick-Start-Guide.md](docs/Quick-Start-Guide.md)** | Démarrage en 10 minutes |
 | **[Installation-Guide.md](docs/Installation-Guide.md)** | Installation complète |
 | **[ML-Engine.md](docs/ML-Engine.md)** | Fonctionnement de l'IA |

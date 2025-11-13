@@ -118,7 +118,11 @@ Look for these key metrics:
 
 ### Launch the Bot
 ```bash
-# Standard mode (recommended)
+# 🤖 AUTONOMOUS MODE with EVOLUTION (NEW v2.2.2 - RECOMMENDED!)
+# Bot that learns and improves itself automatically
+START_AUTONOMOUS_BOT.bat
+
+# Standard mode (recommended for manual control)
 START_BOT.bat
 
 # Live Training mode (bot + auto-retraining)
@@ -161,6 +165,31 @@ START_LIVE_TRAINING.bat
 - 📊 **Shows live metrics** in dashboard
 
 **✅ Checkpoint**: Logs show "🧠 Online Learning: 75.3% précision"
+
+---
+
+## 🧠 Step 6.7: Try Autonomous Bot (Optional - 1 minute)
+
+For the ultimate hands-free experience, try the **Autonomous Bot with Evolution**:
+
+```bash
+# Launch the self-improving bot
+START_AUTONOMOUS_BOT.bat
+```
+
+**What Autonomous Bot does:**
+- 🤖 **Trades independently** - No human intervention needed
+- 🧬 **Evolves automatically** - Gets smarter with experience
+- 📈 **Self-optimizes** - Adjusts risk, confidence, frequency
+- 📱 **Reports progress** - Telegram updates on evolution
+- 🛡️ **Learns from mistakes** - Improves performance over time
+
+**Evolution Phases:**
+1. **Learning** (0-100 trades): Aggressive trading to collect data
+2. **Optimization** (100-500 trades): Fine-tuning parameters  
+3. **Mastery** (500+ trades): Expert-level performance
+
+**✅ Checkpoint**: Logs show "🧬 Évolution Bot: Phase LEARNING"
 
 ---
 

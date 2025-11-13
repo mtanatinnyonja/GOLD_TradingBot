@@ -24,6 +24,7 @@ Bienvenue dans la documentation complète du Bot de Trading GOLD ! Cette page se
 ### Interface & Monitoring
 - **[Dashboard Web](DASHBOARD_GUIDE.md)** - Interface utilisateur moderne
 - **[Configuration Telegram](TELEGRAM_SETUP.md)** - Notifications temps réel
+- **[Bot Autonome avec Évolution](AUTONOMOUS_BOT_GUIDE.md)** - 🆕 Système d'IA auto-améliorant
 
 ### Déploiement & Serveur
 - **[Déploiement Serveur](DEPLOYMENT_GUIDE.md)** - Trading 24/7 sur VPS
@@ -119,6 +120,10 @@ GOLD_TradingBot/
 
 ### Scripts Spécialisés
 ```bash
+# 🤖 BOT AUTONOME avec ÉVOLUTION (NOUVEAU v2.2.2 - RECOMMANDÉ!)
+# Bot qui apprend et s'améliore automatiquement
+START_AUTONOMOUS_BOT.bat
+
 # Entraînement rapide
 python tools/train_from_csv.py
 
