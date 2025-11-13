@@ -58,12 +58,7 @@ class StrategyOptimizer:
 
         # Entraîner le modèle d'abord
         logger.info("🤖 Entraînement du modèle ML...\n")
-        X, y = self.ml_model.prepare_features(df)
-        if X is not None and y is not None:
-            self.ml_model.train(X, y, test_size=0.2)
-        else:
-            logger.error("❌ Impossible de préparer les features")
-            return None
+        self.ml_model.train(df, test_size=0.2)
 
         # Générer toutes les combinaisons
         combinations = self._generate_combinations()

@@ -203,12 +203,18 @@ class OnlineLearningModel:
         # Apprendre immédiatement
         success = self.partial_fit(features, [label])
 
-        if success and len(self.recent_trades) % 10 == 0:  # Log tous les 10 apprentissages
-            quiet_mode = self._is_quiet_mode()
-            if not quiet_mode:
-                logger.info(f"🧠 Apprentissage prix: {price_change:+.4f} ({'↗️ HAUSSE' if label else '↘️ BAISSE'}) | Précision: {self.current_accuracy:.2%}")
-            elif len(self.recent_trades) % 50 == 0:  # En mode quiet, log seulement tous les 50
-                logger.info(f"🧠 Apprentissage continu: {len(self.recent_trades)} sessions, Précision: {self.current_accuracy:.2%}")
+        if success:
+            # Sauvegarder périodiquement le modèle (tous les 100 apprentissages)
+            if len(self.recent_trades) % 100 == 0:
+                self.save_model()
+                logger.info(f"💾 Modèle online sauvegardé après {len(self.recent_trades)} sessions d'apprentissage")
+
+            if len(self.recent_trades) % 10 == 0:  # Log tous les 10 apprentissages
+                quiet_mode = self._is_quiet_mode()
+                if not quiet_mode:
+                    logger.info(f"🧠 Apprentissage prix: {price_change:+.4f} ({'↗️ HAUSSE' if label else '↘️ BAISSE'}) | Précision: {self.current_accuracy:.2%}")
+                elif len(self.recent_trades) % 50 == 0:  # En mode quiet, log seulement tous les 50
+                    logger.info(f"🧠 Apprentissage continu: {len(self.recent_trades)} sessions, Précision: {self.current_accuracy:.2%}")
 
         return success
 
