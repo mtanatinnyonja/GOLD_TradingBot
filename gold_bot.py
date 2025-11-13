@@ -2093,6 +2093,7 @@ class GoldTradingBot:
         last_market_analysis_time = None
         last_heartbeat_time = None  # Pour indicateur de vie
         last_daily_reset = datetime.now().date()  # 🔄 AJOUT: Pour reset journalier
+        last_model_check = None  # Pour vérification périodique des nouveaux modèles
 
         # Créer le fichier PID
         try:
@@ -2172,6 +2173,20 @@ class GoldTradingBot:
                 if self.should_retrain() and not self.is_retraining:
                     logger.info("🎯 Conditions réunies pour réentraînement automatique")
                     self.start_background_retraining()
+
+                # Vérifier nouveaux modèles disponibles (toutes les 30 minutes)
+                if last_model_check is None or (now - last_model_check).seconds >= 1800:  # 30 minutes
+                    last_model_check = now
+                    if self._check_for_new_models():
+                        logger.info("🔄 Nouveaux modèles détectés - rechargement automatique")
+                        # Recharger les modèles sans interrompre le trading
+                        try:
+                            if self.ml_model.load_model():
+                                logger.info("✅ Modèles mis à jour chargés avec succès")
+                            else:
+                                logger.warning("⚠️ Échec du rechargement des modèles")
+                        except Exception as e:
+                            logger.error(f"❌ Erreur lors du rechargement des modèles: {e}")
 
                 # Stats toutes les 30 min
                 if now.minute in [0, 30] and now.second < 30:
@@ -2268,24 +2283,50 @@ class GoldTradingBot:
             pass
         logger.info("👋 Bot arrêté\n")
 
-    def print_stats(self):
-        """Afficher statistiques"""
-        win_rate = (self.winning_trades / self.total_trades * 100) if self.total_trades > 0 else 0
-        roi = ((self.current_balance - self.start_balance) / self.start_balance * 100) if self.start_balance > 0 else 0
+    def _check_for_new_models(self):
+        """
+        Vérifier s'il y a de nouveaux modèles disponibles
+        Returns: True si de nouveaux modèles ont été trouvés
+        """
+        try:
+            import os
+            models_dir = "models"
 
-        logger.info("\n" + "="*60)
-        logger.info("📊 STATISTIQUES GOLD BOT")
-        logger.info("="*60)
-        logger.info(f"💰 Balance     : {self.current_balance:.2f} USD (Départ: {self.start_balance:.2f})")
-        logger.info(f"📈 ROI         : {roi:+.2f}%")
-        logger.info(f"📊 Profit Jour : {self.daily_profit:+.2f} USD")
-        logger.info(f"🎯 Trades Jour : {self.daily_trades}")
-        logger.info(f"📈 Total       : {self.total_trades}")
-        logger.info(f"✅ Gagnants    : {self.winning_trades}")
-        logger.info(f"❌ Perdants    : {self.losing_trades}")
-        logger.info(f"📊 Win Rate    : {win_rate:.1f}%")
-        logger.info(f"🔓 Ouvertes    : {len(self.open_positions)}")
-        logger.info("="*60 + "\n")
+            if not os.path.exists(models_dir):
+                return False
+
+            # Vérifier les fichiers de modèles récents (dernières 24h)
+            import glob
+            from datetime import datetime, timedelta
+
+            cutoff_time = datetime.now() - timedelta(hours=24)
+
+            # Chercher les modèles récents
+            recent_models = []
+            for pattern in ["model_advanced_*.pkl", "model_rf_*.pkl", "model_gb_*.pkl", "model_xgb_*.pkl"]:
+                files = glob.glob(os.path.join(models_dir, pattern))
+                for file_path in files:
+                    try:
+                        # Vérifier la date de modification
+                        mod_time = datetime.fromtimestamp(os.path.getmtime(file_path))
+                        if mod_time > cutoff_time:
+                            recent_models.append((file_path, mod_time))
+                    except Exception:
+                        continue
+
+            if recent_models:
+                # Trier par date de modification (plus récent en premier)
+                recent_models.sort(key=lambda x: x[1], reverse=True)
+                latest_model = recent_models[0]
+
+                logger.info(f"📅 Nouveau modèle détecté: {os.path.basename(latest_model[0])} (modifié: {latest_model[1].strftime('%H:%M:%S')})")
+                return True
+
+            return False
+
+        except Exception as e:
+            logger.debug(f"Erreur vérification nouveaux modèles: {e}")
+            return False
 
 
 if __name__ == "__main__":
