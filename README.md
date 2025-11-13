@@ -66,7 +66,7 @@ TRAIN_ML.bat
 
 ---
 
-## � APIs de Production (Nouveau v2.2)
+## 📊 APIs de Production (Nouveau v2.2)
 
 Le bot peut maintenant utiliser des APIs réelles pour l'intelligence de marché :
 
@@ -239,12 +239,7 @@ Get-ChildItem logs\*.log | Where-Object LastWriteTime -lt (Get-Date).AddDays(-7)
 
 ---
 
-## �📦 Entraînement ML
-
-### Entraînement simple
-```powershell
-python -m tools.train_from_csv data\gold_history_latest.csv
-```
+## 📦 Entraînement ML
 
 ### Entraînement simple
 ```powershell
@@ -381,14 +376,6 @@ capital_profiles:
     max_daily_trades: 15
     use_fixed_lot: true
     fixed_lot_size: 0.01
-
-# Scalping (tous capitaux) - Trading haute fréquence
-  scalping:
-    risk_per_trade_percent: 1.5
-    max_daily_trades: 50
-    stop_loss_pips: 8
-    take_profit_pips: 15
-```
 
 ### IA avancée
 ```yaml

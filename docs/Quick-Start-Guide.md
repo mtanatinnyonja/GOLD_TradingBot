@@ -118,8 +118,11 @@ Look for these key metrics:
 
 ### Launch the Bot
 ```bash
-# Double-click the main launcher:
+# Standard mode (recommended)
 START_BOT.bat
+
+# Live Training mode (bot + auto-retraining)
+START_LIVE_TRAINING.bat
 
 # OR run directly:
 python gold_bot.py
@@ -142,7 +145,26 @@ python gold_bot.py
 
 ---
 
-## 📊 Step 6: Monitor Your First Trades (30 seconds)
+## 🔄 Step 6.5: Enable Live Training (Optional - 1 minute)
+
+For continuous learning, use the Live Training mode:
+
+```bash
+# Launch with auto-retraining enabled
+START_LIVE_TRAINING.bat
+```
+
+**What Live Training does:**
+- 🤖 **Trades normally** with current models
+- 🧠 **Learns from every trade** (online learning)
+- 🔄 **Auto-retrains every 6 hours** with fresh data
+- 📊 **Shows live metrics** in dashboard
+
+**✅ Checkpoint**: Logs show "🧠 Online Learning: 75.3% précision"
+
+---
+
+## 📊 Step 7: Monitor Your First Trades (30 seconds)
 
 Watch the logs for:
 
