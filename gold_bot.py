@@ -2053,6 +2053,7 @@ class GoldTradingBot:
                 def _price_fe(market_data):
                     try:
                         # Extract features from market data for price movement learning
+                        # Must match the 18 features used in trade learning
                         features = [
                             market_data.get('close', 0),
                             market_data.get('volume', 0),
@@ -2068,6 +2069,8 @@ class GoldTradingBot:
                             market_data.get('bb_lower', market_data.get('close', 0)),
                             market_data.get('bb_width', 0),
                             market_data.get('atr', 1),
+                            0.5,  # Default confidence (no signal available)
+                            market_data.get('atr', 1),  # ATR again for consistency
                             datetime.now().hour,  # Heure du mouvement
                             datetime.now().weekday()  # Jour de la semaine
                         ]
@@ -2076,7 +2079,7 @@ class GoldTradingBot:
                         return features
                     except Exception as e:
                         logger.debug(f"Erreur extraction features prix: {e}")
-                        return [0] * 16
+                        return [0] * 18
 
                 # Start continuous learning from price movements
                 interval_minutes = ol_cfg.get('continuous_interval_minutes', 0.1)  # Très fréquent pour mouvements micro
