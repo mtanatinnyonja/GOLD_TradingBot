@@ -2295,6 +2295,12 @@ class GoldTradingBot:
             if not os.path.exists(models_dir):
                 return False
 
+            # 🔒 VÉRIFICATION ANTI-CONFLIT: Ne pas recharger si entraînement en cours
+            training_lock = os.path.join(models_dir, 'training.lock')
+            if os.path.exists(training_lock):
+                logger.debug("🔒 Entraînement en cours détecté - report du rechargement automatique")
+                return False
+
             # Vérifier les fichiers de modèles récents (dernières 24h)
             import glob
             from datetime import datetime, timedelta

@@ -52,8 +52,11 @@ trading:
 
 ### 3️⃣ Lancement du bot
 ```powershell
-# Point d'entrée unique
+# Mode standard (recommandé)
 START_BOT.bat
+
+# Mode entraînement live (bot + entraînement automatique)
+START_LIVE_TRAINING.bat
 
 # OU entraînement séparé
 TRAIN_ML.bat
@@ -97,6 +100,54 @@ apis:
 ### Test des APIs
 ```powershell
 python tools\setup_production_apis.py --test
+```
+
+---
+
+## 🔄 Mode Live Training (Nouveau)
+
+Le mode Live Training permet un apprentissage continu avec entraînement automatique périodique.
+
+### Avantages du Live Training
+- **🧠 Apprentissage Online** : Très fréquent (chaque trade/prix)
+- **🔄 Réentraînement Batch** : Périodique (toutes les 6h)
+- **📈 Amélioration Continue** : Modèles qui s'adaptent au marché
+- **🛡️ Protection Conflits** : Pas de corruption de fichiers modèles
+
+### Configuration Live Training
+```yaml
+auto_retraining:
+  enabled: true              # Active l'entraînement automatique
+  retrain_interval_hours: 6  # Réentraînement toutes les 6h
+  retrain_min_trades: 5      # Minimum 5 trades avant réentraînement
+  auto_download_data: true   # Téléchargement automatique des données
+  download_interval_hours: 4 # Nouvelles données toutes les 4h
+```
+
+### Lancement du Mode Live Training
+```powershell
+# Script dédié pour le mode live training
+START_LIVE_TRAINING.bat
+
+# OU configuration manuelle puis lancement normal
+# 1. Éditer config.yaml (enabled: true)
+# 2. START_BOT.bat
+```
+
+### Ce qui se passe en Live Training
+1. **Bot Trading** : Trade normalement avec modèles actuels
+2. **Apprentissage Online** : Chaque trade/prix améliore le modèle online
+3. **Téléchargement Auto** : Nouvelles données MT5 toutes les 4h
+4. **Réentraînement Batch** : Nouveaux modèles toutes les 6h (si assez de trades)
+5. **Rechargement Auto** : Bot détecte et charge les nouveaux modèles
+6. **Protection** : Lock `training.lock` empêche les conflits
+
+### Métriques Live Training
+Le bot affiche en temps réel :
+```
+🧠 Online Learning: 93.2% précision | 1547 trades appris
+🔄 Prochain réentraînement: 14:30 | Trades depuis dernier: 23
+📊 Nouveau modèle détecté: model_rf_20251113_143000.pkl
 ```
 
 ---
