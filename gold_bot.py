@@ -2283,6 +2283,53 @@ class GoldTradingBot:
             pass
         logger.info("👋 Bot arrêté\n")
 
+    def print_stats(self):
+        """Afficher les statistiques actuelles du bot"""
+        try:
+            logger.info("\n" + "="*60)
+            logger.info("📊 STATISTIQUES DU BOT DE TRADING GOLD")
+            logger.info("="*60)
+
+            # Statistiques générales
+            logger.info(f"🤖 Mode: {self.config['trading']['mode'].upper()}")
+            logger.info(f"💰 Solde actuel: {self.current_balance:.2f} USD")
+            logger.info(f"📈 Profit journalier: {self.daily_profit:+.2f} USD")
+
+            # Statistiques de trading
+            logger.info(f"📊 Trades totaux: {self.total_trades}")
+            logger.info(f"📅 Trades aujourd'hui: {self.daily_trades}")
+            logger.info(f"✅ Trades gagnants: {self.winning_trades}")
+            logger.info(f"❌ Trades perdants: {self.losing_trades}")
+
+            if self.total_trades > 0:
+                win_rate = (self.winning_trades / self.total_trades) * 100
+                logger.info(f"🎯 Taux de réussite: {win_rate:.1f}%")
+
+            # Positions ouvertes
+            logger.info(f"📋 Positions ouvertes: {len(self.open_positions)}")
+            if len(self.open_positions) > 0:
+                for ticket, position in self.open_positions.items():
+                    direction = position.get('direction', 'N/A')
+                    lots = position.get('lots', 0)
+                    entry_price = position.get('entry_price', 0)
+                    profit = self.mt5.get_position_profit(ticket) if self.mt5 else 0
+                    logger.info(f"   • {ticket}: {direction} {lots} lots @ {entry_price:.2f} (P&L: {profit:+.2f})")
+
+            # Métriques d'apprentissage
+            if hasattr(self, 'online_model') and self.online_model:
+                online_stats = self.online_model.get_current_stats()
+                logger.info(f"🧠 Apprentissage Online: {online_stats['accuracy']:.1%} précision")
+                logger.info(f"📈 Prédictions totales: {online_stats['total_predictions']}")
+
+            # Statut des processus
+            logger.info(f"🔄 Réentraînement: {'ACTIF' if getattr(self, 'is_retraining', False) else 'INACTIF'}")
+            logger.info(f"📥 Téléchargement: {'ACTIF' if getattr(self, 'is_downloading', False) else 'INACTIF'}")
+
+            logger.info("="*60 + "\n")
+
+        except Exception as e:
+            logger.error(f"❌ Erreur affichage statistiques: {e}")
+
     def _check_for_new_models(self):
         """
         Vérifier s'il y a de nouveaux modèles disponibles
